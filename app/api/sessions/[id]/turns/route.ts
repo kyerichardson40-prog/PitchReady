@@ -1,3 +1,4 @@
+import { scheduleRequestedEvaluation } from '../../../../../server/services/evaluation-after-response.ts';
 import { authed, uuidParam } from '../../../../../server/guard.ts';
 import { ApiError, readJson } from '../../../../../server/http.ts';
 import { audioTurnMeta, typedTurnInput } from '../../../../../lib/domain/schemas.ts';
@@ -10,6 +11,7 @@ import { submitTurn, type TurnEvents, type TurnResponse } from '../../../../../s
  */
 export const POST = authed(async (req, { user, params }) => {
   const id = uuidParam(params.id);
+  const schedule = scheduleRequestedEvaluation(req);
   const ct = req.headers.get('content-type') ?? '';
   if (ct.startsWith('multipart/form-data')) {
     const len = Number(req.headers.get('content-length') ?? '0');
@@ -22,10 +24,10 @@ export const POST = authed(async (req, { user, params }) => {
     if (!meta.success) throw new ApiError(400, 'invalid_input', 'Some fields are missing or invalid.');
     if (audio.size > LIMITS.audioMaxBytes) throw new ApiError(413, 'audio_too_large', 'That recording is too large. Record a shorter turn or type it.');
     const bytes = new Uint8Array(await audio.arrayBuffer());
-    return respond(req, (events) => submitTurn(user, id, { kind: 'audio', audio: bytes, mimeType: audio.type, ...meta.data }, events));
+    return respond(req, (events) => submitTurn(user, id, { kind: 'audio', audio: bytes, mimeType: audio.type, ...meta.data }, events, schedule));
   }
   const input = await readJson(req, typedTurnInput);
-  return respond(req, (events) => submitTurn(user, id, { kind: 'typed', ...input }, events));
+  return respond(req, (events) => submitTurn(user, id, { kind: 'typed', ...input }, events, schedule));
 }, { rate: { name: 'turn', perMinute: 30 } });
 
 /**

@@ -279,6 +279,15 @@ describe('evaluation integrity, revisions and versions', () => {
     const ctx: any = await u(f.A.rep1).rpc('my_context');
     assert.equal(ctx.campaign.version, 2);
     assert.equal(ctx.campaign.rubricVersion, 'v2');
+    const scenario = (await u(f.A.manager).rpc<any>('my_context')).scenarios.find((s: any) => s.key === 'busy');
+    await u(f.A.manager).rpc('save_scenario', { ...scenario, title: 'Rewritten busy scenario' });
+    const snapshot = await f.db.readPracticeSnapshot('', f.A.rep2, s.id);
+    assert.equal(snapshot?.campaign.version, 1);
+    assert.equal(snapshot?.scenario.title, s.scenarioTitle);
+    assert.notEqual(snapshot?.scenario.title, 'Rewritten busy scenario');
+    assert.equal(await f.db.readPracticeSnapshot('', f.B.rep1, s.id), null);
+    assert.equal(await f.db.readPracticeSnapshot('', f.A.rep1, s.id), null);
+
     await deniedSql(psql(f.url, `update public.campaign_versions set pack = '{}' where agency_id = '${f.A.agency}' and version = 1 and state = 'published'`));
     // Agency B is untouched.
     const bctx: any = await u(f.B.rep1).rpc('my_context');

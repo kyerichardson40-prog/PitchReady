@@ -112,14 +112,24 @@ export function SessionPage({ id }: { id: string }) {
   const q = useAsync(() => repo.getSession(id), [repo, id, ctx?.user?.id]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  // Standalone demo with live AI: feedback is written in the background, so check for it.
-  const running = repo.mode === 'demo' && q.data?.session.evaluationStatus === 'running';
+  // Live connected and artifact sessions can show their saved transcript before scoring finishes.
+  const state = q.data?.session;
+  const waiting = !!state && state.status === 'ended' && (state.evaluationStatus === 'running' ||
+    (repo.mode === 'connected' && state.evaluationStatus === 'pending'));
+  const [pollExpired, setPollExpired] = useState(false);
+  useEffect(() => { setPollExpired(false); }, [id]);
   useEffect(() => {
-    if (!running) return;
-    const t = setInterval(() => q.reload(), 1500);
-    return () => clearInterval(t);
+    if (!waiting || pollExpired || q.loading) return;
+    const t = setTimeout(q.reload, 2000);
+    return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [running]);
+  }, [id, waiting, pollExpired, q.loading]);
+  useEffect(() => {
+    if (!waiting) return;
+    const t = setTimeout(() => setPollExpired(true), 120_000);
+    return () => clearTimeout(t);
+  }, [id, waiting]);
+  const running = waiting && !pollExpired;
   if (q.loading && !q.data) return <Loading label="Loading feedback…" />;
   if (q.error) return <ErrorBox message={q.error} onRetry={q.reload} />;
   const { session, reports } = q.data!;
@@ -137,7 +147,7 @@ export function SessionPage({ id }: { id: string }) {
   const retry = latest?.status === 'completed' ? latest.result?.retry : null;
   const runEval = async () => {
     setBusy(true); setErr(null);
-    try { await repo.retryEvaluation(session.id); q.reload(); } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+    try { await repo.retryEvaluation(session.id); setPollExpired(false); q.reload(); } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   };
   return (
     <div className="stack">
@@ -146,8 +156,8 @@ export function SessionPage({ id }: { id: string }) {
       {err && <ErrorBox message={err} />}
       {running && (
         <div className="card" role="status">
-          <h2>Claude is writing your feedback…</h2>
-          <p>This usually takes under a minute. Your transcript is saved.</p>
+          <h2>{repo.mode === 'demo' ? 'Claude is writing your feedback…' : 'Preparing your feedback…'}</h2>
+          <p>Your transcript is saved. Feedback will appear here when it’s ready.</p>
         </div>
       )}
       {!running && (session.evaluationStatus === 'pending' || session.evaluationStatus === 'running') && (

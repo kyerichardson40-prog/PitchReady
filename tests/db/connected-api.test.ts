@@ -94,6 +94,26 @@ describe('connected API (mock providers)', () => {
     assert.ok(Number(use) >= 0);
   });
 
+  test('opt-in end returns a saved transcript before durable scoring completes', async () => {
+    const rep = api(srv.url, f.A.rep1);
+    const s = (await rep.post('/api/sessions', { scenarioKey: 'busy', idempotencyKey: k() })).body.session;
+    assert.ok(s?.id);
+    assert.equal((await rep.post(`/api/sessions/${s.id}/turns`, { text: 'Hi, I’m with the fictional Neighbourhood Meal Project. Is now a good time?', expectedSequence: 2, idempotencyKey: k() })).status, 200);
+    const ended = await rep.post(`/api/sessions/${s.id}/end`, { idempotencyKey: k() }, { prefer: 'respond-async' });
+    assert.equal(ended.status, 200);
+    assert.equal(ended.body.status, 'ended');
+    assert.equal(ended.body.evaluationStatus, 'pending');
+    assert.ok(ended.body.turns.some((turn: { speaker: string }) => turn.speaker === 'rep'));
+    let session = null;
+    for (let i = 0; i < 35; i++) {
+      session = (await rep.get(`/api/sessions/${s.id}`)).body.session;
+      if (session.evaluationStatus === 'completed') break;
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    }
+    assert.equal(session?.evaluationStatus, 'completed');
+    assert.ok(session.evaluations.at(-1)?.result?.dimensions?.length);
+  });
+
   test('stale sequence and duplicate turns via HTTP', async () => {
     const rep = api(srv.url, f.A.rep2);
     const s = (await rep.post('/api/sessions', { scenarioKey: 'existing-donor', idempotencyKey: k() })).body.session;

@@ -1,5 +1,5 @@
 /**
- * Database access. Every operation is an RPC into the `app_api` schema:
+ * Database access. Writes and most reads use RPCs in `app_api`:
  *  - user(...)    → runs as the signed-in user (JWT → role `authenticated`), so RLS and auth.uid() apply.
  *  - service()    → runs as `service_role` for the few trusted server-only operations.
  * Two implementations share this interface: Supabase REST (production) and local psql (tests only).
@@ -7,11 +7,23 @@
 import { execFile } from 'node:child_process';
 import { ApiError } from './http.ts';
 import { getConfig } from './config.ts';
+import type { CampaignPack, Scenario } from '../lib/domain/types.ts';
 
 export interface RpcClient { rpc<T = unknown>(fn: string, args?: Record<string, unknown>): Promise<T> }
+type SnapshotRow = {
+  campaign: { pack: CampaignPack } | null;
+  scenario: (Omit<Scenario, 'key' | 'allowedEnding'> & { scenario_key: string; allowed_ending: string }) | null;
+};
+export type PracticeSnapshot = { campaign: CampaignPack; scenario: Scenario };
+function unpackPracticeSnapshot(row: SnapshotRow | undefined | null): PracticeSnapshot | null {
+  if (!row?.campaign?.pack || !row.scenario) return null;
+  const { scenario_key: key, allowed_ending: allowedEnding, version, title, persona, opener, objection, goal, behaviour, skill } = row.scenario;
+  return { campaign: row.campaign.pack, scenario: { key, version, title, persona, opener, objection, goal, allowedEnding, behaviour, skill } };
+}
 export interface Db {
   user(accessToken: string, userId: string): RpcClient;
   service(): RpcClient;
+  readPracticeSnapshot(accessToken: string, userId: string, sessionId: string): Promise<PracticeSnapshot | null>;
 }
 
 /** Stable code → HTTP status. Unknown database errors become a generic 500 without detail. */
@@ -61,6 +73,24 @@ export class SupabaseRestDb implements Db {
   }
   user(accessToken: string): RpcClient {
     return this.client({ apikey: this.publishable, authorization: `Bearer ${accessToken}` });
+  }
+  async readPracticeSnapshot(accessToken: string, userId: string, sessionId: string) {
+    // Use the normal user JWT and existing RLS. This follows the exact foreign keys already
+    // saved on the session, not the latest campaign or scenario. No service-role access.
+    const fields = 'scenario:scenario_versions(scenario_key,version,title,persona,opener,objection,goal,allowed_ending,behaviour,skill),campaign:campaign_versions(pack)';
+    const query = new URLSearchParams({ id: `eq.${sessionId}`, rep_id: `eq.${userId}`, select: fields, limit: '1' });
+    let res: Response;
+    try {
+      res = await fetch(`${this.url}/rest/v1/sessions?${query}`, {
+        headers: { apikey: this.publishable, authorization: `Bearer ${accessToken}`, 'accept-profile': 'public' },
+        signal: AbortSignal.timeout(15_000),
+      });
+    } catch {
+      throw new ApiError(503, 'database_unavailable', 'The database is not reachable right now.');
+    }
+    const body = await res.json().catch(() => null);
+    if (!res.ok || !Array.isArray(body)) throw mapDbError(body?.code, body?.message, body?.details);
+    return unpackPracticeSnapshot(body[0]);
   }
   service(): RpcClient {
     // New-style Supabase secret keys go in `apikey`; they authorise as service_role when no user JWT is sent.
@@ -112,6 +142,15 @@ export class PsqlDb implements Db {
   }
   user(_token: string, userId: string): RpcClient {
     return { rpc: (fn, args) => this.call('authenticated', { sub: userId, role: 'authenticated' }, fn, args) };
+  }
+  async readPracticeSnapshot(_token: string, userId: string, sessionId: string) {
+    const claims = sqlLiteral(JSON.stringify({ sub: userId, role: 'authenticated' }));
+    const out = await psql(this.url, `begin; set local role authenticated; select set_config('request.jwt.claims', ${claims}, true);
+      select coalesce((select jsonb_build_object('scenario', to_jsonb(v), 'campaign', jsonb_build_object('pack', c.pack))
+        from public.sessions s join public.scenario_versions v on v.id = s.scenario_version_id
+        join public.campaign_versions c on c.id = s.campaign_version_id
+        where s.id = ${sqlLiteral(sessionId)}::uuid and s.rep_id = ${sqlLiteral(userId)}::uuid)::text, 'null'); commit;`);
+    return unpackPracticeSnapshot(JSON.parse(out.trim().split('\n').at(-1) ?? 'null'));
   }
   service(): RpcClient {
     return { rpc: (fn, args) => this.call('service_role', { role: 'service_role' }, fn, args) };
