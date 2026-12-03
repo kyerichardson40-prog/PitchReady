@@ -1,4 +1,5 @@
 'use client';
+import { endReasonText } from '../../../lib/domain/end-reasons.ts';
 import { CHANNEL_INFO, SALES_CHANNELS, salesContextOf, type SalesChannel, type SalesContext } from '../../../lib/domain/sales.ts';
 import { SALES_TEMPLATES, getTemplate, type SalesTemplate } from '../../../lib/content/templates.ts';
 import { useEffect, useState } from 'react';
@@ -423,7 +424,7 @@ export function ManagerSessionPage({ id }: { id: string }) {
     <div className="stack">
       <Link to="/manager">← Overview</Link>
       <div className="spread"><h1 style={{ margin: 0 }}>{session.repName} · {sessionTitle(session)}</h1><StatusTag s={session} /></div>
-      <p className="small muted">{fmtDate(session.startedAt)} · campaign v{session.campaignVersion} · rubric {session.rubricVersion} · transcript revision {session.transcriptRevision} · {session.usedSeconds ?? 0}s · ended: {session.endReason?.replace(/_/g, ' ') ?? '—'}</p>
+      <p className="small muted">{fmtDate(session.startedAt)} · campaign v{session.campaignVersion} · rubric {session.rubricVersion} · transcript revision {session.transcriptRevision} · {session.usedSeconds ?? 0}s · ended: {endReasonText(session.endReason)}</p>
       {err && <ErrorBox message={err} />}{msg && <div className="alert info" role="status">{msg}</div>}
       {session.evaluationStatus === 'completed' ? <FeedbackView session={session} audience="manager" mustSay={ctx?.campaign?.mustSay} /> : (
         <div className="card"><h2>Feedback {session.evaluationStatus}</h2><Transcript session={session} />

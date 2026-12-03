@@ -89,6 +89,26 @@ describe('the clock pauses while the AI works', () => {
     assert.equal(failed.usedSeconds, 0, 'provider failures are refunded');
     assert.equal(failed.pausedSeconds, 15);
   });
+
+  test('AI failure after two or more rep answers still ends with feedback, without charging time (D48)', async () => {
+    const s = await begin(f.A.rep1);
+    let seq = 2;
+    for (const text of ['Hello, have you got a minute?', 'It is once a month, and you choose the amount.']) {
+      const req = key('turn');
+      await u(f.A.rep1).rpc('commit_rep_turn', { session_id: s.id, expected_sequence: seq, request_id: req, text, source: 'typed' });
+      await svc().rpc('commit_resident_turn', { session_id: s.id, request_id: req, text: 'Go on.', end: false });
+      seq += 2;
+    }
+    const req = key('turn');
+    await u(f.A.rep1).rpc('commit_rep_turn', { session_id: s.id, expected_sequence: seq, request_id: req, text: 'You can stop any time.', source: 'typed' });
+    await age(s.id, 50);
+    const ended: any = await svc().rpc('fail_session', { session_id: s.id });
+    assert.equal(ended.status, 'ended');
+    assert.equal(ended.endReason, 'provider_failure');
+    assert.equal(ended.usedSeconds, 0, 'still not charged');
+    assert.equal(await one(`select count(*) from public.evaluation_jobs where session_id = '${s.id}'`), '1', 'feedback is queued');
+    assert.equal(await one(`select count(*) from public.usage_ledger where session_id = '${s.id}' and kind = 'refund'`), '1');
+  });
 });
 
 describe('managers choose the practice length', () => {

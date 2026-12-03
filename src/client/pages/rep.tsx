@@ -1,4 +1,5 @@
 'use client';
+import { endReasonText } from '../../../lib/domain/end-reasons.ts';
 import { CHANNEL_INFO } from '../../../lib/domain/sales.ts';
 import { useEffect, useState } from 'react';
 import { getDrill } from '../../../lib/content/scenarios.ts';
@@ -142,7 +143,7 @@ export function SessionPage({ id }: { id: string }) {
   return (
     <div className="stack">
       <div className="spread"><h1 style={{ margin: 0 }}>{sessionTitle(session)}</h1><StatusTag s={session} /></div>
-      <p className="small muted">{fmtDate(session.startedAt)} · {session.campaignName} v{session.campaignVersion} · ended: {session.endReason?.replace(/_/g, ' ') ?? '—'}{session.usedSeconds !== null ? ` · ${session.usedSeconds}s used` : ''}</p>
+      <p className="small muted">{fmtDate(session.startedAt)} · {session.campaignName} v{session.campaignVersion} · ended: {endReasonText(session.endReason, true)}{session.usedSeconds !== null ? ` · ${session.usedSeconds}s used` : ''}</p>
       {err && <ErrorBox message={err} />}
       {running && (
         <div className="card" role="status">

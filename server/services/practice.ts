@@ -186,6 +186,12 @@ async function continueResident(p: Providers, user: AuthUser, session: PracticeS
     // Uncertain attempts are recorded, never silently reissued.
     if (e instanceof ApiError && e.code === 'operation_in_progress') throw e;
     const failed = await svc.rpc<PracticeSession>('fail_session', { session_id: session.id });
+    if (failed.status === 'ended') {
+      // D48: enough was said to be worth feedback, so the practice ends normally (time is not charged).
+      await runEvaluationJob(session.id).catch(() => undefined);
+      return { session: await refreshed(db, failed), residentAudio: null,
+        notices: ['The AI customer stopped responding, so the practice ended here. You’ll get feedback on what you said, and no practice time was used.'] };
+    }
     const msg = e instanceof ProviderError && e.kind === 'uncertain'
       ? 'The AI customer did not respond in time, so this practice was stopped. Your transcript is saved and no allowance was used.'
       : 'The AI customer is unavailable right now, so this practice was stopped. Your transcript is saved and no allowance was used.';
