@@ -17,8 +17,11 @@ export interface ProviderUsage {
 /** failed = provider answered with an error (safe to retry later); uncertain = may have been accepted (do not blindly retry). */
 export class ProviderError extends Error {
   kind: 'failed' | 'uncertain'; code: string; usage: ProviderUsage | null;
-  constructor(kind: 'failed' | 'uncertain', code: string, message: string, usage: ProviderUsage | null = null) {
+  /** For a truncated reply: the text produced before the limit, so a caller can keep what is usable. */
+  partial?: string;
+  constructor(kind: 'failed' | 'uncertain', code: string, message: string, usage: ProviderUsage | null = null, partial?: string) {
     super(message); this.kind = kind; this.code = code; this.usage = usage;
+    if (partial !== undefined) this.partial = partial;
   }
 }
 
