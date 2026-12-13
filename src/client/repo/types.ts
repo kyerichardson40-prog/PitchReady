@@ -43,7 +43,7 @@ export interface AppContextData {
   practicePaused?: string | null;
   voice: { stt: boolean; tts: boolean; deviceVoice: boolean };
   liveAi: boolean;
-  qualityDatabase?: boolean;
+  shortUnnamedRetry?: boolean;
   demoPeople?: { id: string; name: string; email: string; role: 'manager' | 'rep'; active: boolean }[];
 }
 

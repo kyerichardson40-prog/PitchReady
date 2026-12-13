@@ -106,11 +106,11 @@ export function OwnerPage() {
     <div className="stack owner">
       <div className="spread"><h1 className="m0">Owner suite</h1><span className="tag">Only you can see this</span></div>
       <nav className="owner-tabs" aria-label="Owner suite">
-        {TABS.filter(([k])=>k!=='quality'||ctx.qualityDatabase!==false).map(([k, l]) => <Link key={k} to={`/owner?tab=${k}`} current={tab === k}>{l}</Link>)}
+        {TABS.map(([k, l]) => <Link key={k} to={`/owner?tab=${k}`} current={tab === k}>{l}</Link>)}
       </nav>
-      {ctx.qualityDatabase!==false && <OwnerAlerts />}
+      <OwnerAlerts />
       {tab === 'overview' && <OverviewTab go={go} />}
-      {tab === 'quality' && (ctx.qualityDatabase===false ? <Empty>AI reporting is pending database setup.</Empty> : <QualityTab />)}
+      {tab === 'quality' && <QualityTab />}
       {tab === 'visits' && <VisitsTab />}
       {tab === 'teams' && (teamId ? <TeamDetailView id={teamId} back={() => go('teams')} /> : <TeamsTab open={(id) => go('teams', { team: id })} />)}
       {tab === 'users' && <UsersTab openTeam={(id) => go('teams', { team: id })} />}

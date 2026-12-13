@@ -17,8 +17,8 @@ export const GET = open(async (req, { rid }) => {
   const site = await siteSettings();
   const pilotsOpen = cfg.env.SELF_SERVE_PILOTS === 'true' && site.pilotsEnabled;
   const base = {
-    // Preview shares the original database until the quality migrations are approved.
-    qualityDatabase: process.env.PITCHREADY_QUALITY_DATABASE === 'true' ||
+    // Preview shares the original database until the retry migration is approved.
+    shortUnnamedRetry: process.env.PITCHREADY_SHORT_UNNAMED_RETRY === 'true' ||
       (process.env.RAILWAY_GIT_BRANCH !== 'edits' && new URL(cfg.env.APP_BASE_URL).hostname !== 'pitchready-preview.up.railway.app'),
     mode: 'connected', voice: { stt: cfg.voice.stt && site.voiceEnabled, tts: cfg.voice.tts && site.voiceEnabled, deviceVoice: false }, liveAi: cfg.liveAi, scenarios: [], pilotsOpen,
     announcement: site.announcement ? { text: site.announcement, tone: site.announcementTone } : null,
