@@ -4,7 +4,7 @@ import { CHANNEL_INFO } from '../../../lib/domain/sales.ts';
 import { useEffect, useState } from 'react';
 import { getDrill } from '../../../lib/content/scenarios.ts';
 import type { FeedbackReport, PracticeSession } from '../../../lib/domain/types.ts';
-import { computeProgress, sessionScore } from '../../../lib/domain/progress.ts';
+import { nextFocus, computeProgress, sessionScore } from '../../../lib/domain/progress.ts';
 import { DEMO_RUBRIC } from '../../../lib/content/rubric.ts';
 import { auth } from '../repo/api-repo.ts';
 import { suggestedScenarios } from '../../../lib/content/onboarding.ts';
@@ -117,14 +117,24 @@ export function SessionPage({ id }: { id: string }) {
   const q = useAsync(() => repo.getSession(id), [repo, id, ctx?.user?.id]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  // Standalone demo with live AI: feedback is written in the background, so check for it.
-  const running = repo.mode === 'demo' && q.data?.session.evaluationStatus === 'running';
+  // Live connected and artifact sessions can show their saved transcript before scoring finishes.
+  const state = q.data?.session;
+  const waiting = !!state && state.status === 'ended' && (state.evaluationStatus === 'running' ||
+    (repo.mode === 'connected' && state.evaluationStatus === 'pending'));
+  const [pollExpired, setPollExpired] = useState(false);
+  useEffect(() => { setPollExpired(false); }, [id]);
   useEffect(() => {
-    if (!running) return;
-    const t = setInterval(() => q.reload(), 1500);
-    return () => clearInterval(t);
+    if (!waiting || pollExpired || q.loading) return;
+    const t = setTimeout(q.reload, 2000);
+    return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [running]);
+  }, [id, waiting, pollExpired, q.loading]);
+  useEffect(() => {
+    if (!waiting) return;
+    const t = setTimeout(() => setPollExpired(true), 120_000);
+    return () => clearTimeout(t);
+  }, [id, waiting]);
+  const running = waiting && !pollExpired;
   if (q.loading && !q.data) return <Loading label="Loading feedback…" />;
   if (q.error) return <ErrorBox message={q.error} onRetry={q.reload} />;
   const { session, reports } = q.data!;
@@ -142,17 +152,18 @@ export function SessionPage({ id }: { id: string }) {
   const retry = latest?.status === 'completed' ? latest.result?.retry : null;
   const runEval = async () => {
     setBusy(true); setErr(null);
-    try { await repo.retryEvaluation(session.id); q.reload(); } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+    try { await repo.retryEvaluation(session.id); setPollExpired(false); q.reload(); } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   };
   return (
     <div className="stack">
       <div className="spread"><h1 style={{ margin: 0 }}>{sessionTitle(session)}</h1><StatusTag s={session} /></div>
       <p className="small muted">{fmtDate(session.startedAt)} · {session.campaignName} v{session.campaignVersion} · ended: {endReasonText(session.endReason, true)}{session.usedSeconds !== null ? ` · ${session.usedSeconds}s used` : ''}</p>
       {err && <ErrorBox message={err} />}
+      {session.endReason === 'provider_failure' && <p className="alert info">The customer stopped responding. Feedback covers only your saved replies. No practice time was charged.</p>}
       {running && (
         <div className="card" role="status">
-          <h2>Claude is writing your feedback…</h2>
-          <p>This usually takes under a minute. Your transcript is saved.</p>
+          <h2>{repo.mode === 'demo' ? 'Claude is writing your feedback…' : 'Preparing your feedback…'}</h2>
+          <p>Your transcript is saved. Feedback will appear here when it’s ready.</p>
         </div>
       )}
       {!running && (session.evaluationStatus === 'pending' || session.evaluationStatus === 'running') && (
@@ -170,13 +181,13 @@ export function SessionPage({ id }: { id: string }) {
           <button className="btn primary" onClick={runEval} disabled={busy}>Try feedback again</button>
         </div>
       )}
-      {session.evaluationStatus === 'completed' && <FeedbackView session={session} audience="rep" mustSay={ctx?.campaign?.mustSay} />}
+      {session.evaluationStatus === 'completed' && <FeedbackView session={session} audience="rep" mustSay={q.data?.mustSay ?? (ctx?.campaign?.version === session.campaignVersion ? ctx.campaign.mustSay : undefined)} />}
       {retry && (
         <div className="card" style={{ borderColor: 'var(--teal)' }}>
           <h2>Retry the weakest part</h2>
           <p>{retry.objective}</p>
           <button className="btn primary big" onClick={() => navigate(`/practice/${retry.scenario_key}?drill=${retry.drill_key ?? ''}&parent=${session.id}`)}>
-            Start {retry.max_seconds}-second drill{retry.drill_key ? `: ${getDrill(retry.drill_key)?.title}` : ''}
+            {!retry.drill_key && ctx?.qualityDatabase===false ? 'Repeat full practice' : 'Start 60-second drill'}{retry.drill_key ? `: ${getDrill(retry.drill_key)?.title}` : ''}
           </button>
         </div>
       )}
@@ -299,12 +310,14 @@ const SKILL_LABEL: Record<string, string> = Object.fromEntries(DEMO_RUBRIC.dimen
 /** The rep's own progress: recent average and trend, streak, best session and skills. */
 export function ProgressCard({ sessions }: { sessions: PracticeSession[] }) {
   const p = computeProgress(sessions, new Date(), sessionTitle);
+  const focus = nextFocus(sessions);
   if (p.scored === 0) return null;
   const change = p.average !== null && p.previousAverage !== null ? Math.round((p.average - p.previousAverage) * 10) / 10 : null;
   const W = 14, H = 44;
   return (
     <section className="card progress-card" aria-labelledby="progress-title">
       <h2 id="progress-title">Your progress</h2>
+      {focus && <p><strong>Next practice</strong> · {focus}</p>}
       <div className="progress-stats">
         <div className="progress-stat"><span className="progress-num">{p.average?.toFixed(1)}<small> / 5</small></span><span className="small muted">Average, last {Math.min(5, p.scored)} session{p.scored === 1 ? '' : 's'}</span>
           {change !== null && <span className={`tag ${change > 0 ? 'teal' : ''}`}>{change > 0 ? `Up ${change.toFixed(1)}` : change < 0 ? `Down ${Math.abs(change).toFixed(1)}` : 'Level'} on the 5 before</span>}</div>

@@ -42,21 +42,42 @@ test('signed-out visitor is sent to sign-in', async () => {
 
 test('rep: spoken turn via fake microphone → mock transcription → resident reply → typed turn → mock feedback', async () => {
   const { page, ctx, errors } = await as(f.A.rep1);
+  await page.addInitScript(() => {
+    class FakeLocal {
+      static async available() { return 'available'; }
+      get processLocally() { return true; }
+      set processLocally(value: boolean) { if (!value) throw Error('Unexpected cloud request'); }
+      onresult?: (event: unknown) => void;
+      start() { this.onresult?.({results:[[{transcript:'Temporary caption'}]]}); }
+      abort() {}
+    }
+    Object.defineProperty(window, 'SpeechRecognition', {value:FakeLocal, configurable:true});
+  });
   await ctx.grantPermissions(['microphone'], { origin: srv.url });
   await page.goto(srv.url + '/practice');
   await page.getByText('Neighbourhood Meal Project — fictional demo').waitFor();
   await page.locator('.door-list').getByRole('link', { name: /Interested but busy/ }).click();
-  await page.getByText('This browser can record audio').waitFor();
+  await page.getByRole('button', { name: 'Test microphone and audio' }).click();
+  const sample = page.locator('audio[aria-label="Microphone sample"]');
+  await sample.waitFor({ timeout: 10000 });
+  assert.match(await sample.getAttribute('src') ?? '', /^blob:/);
+  await sample.evaluate(el => (el as HTMLAudioElement).play());
+  await page.getByRole('button', { name: 'Clear sample' }).click();
+  assert.equal(await sample.count(), 0);
   await page.getByRole('button', { name: 'Start practice' }).click();
   await page.getByText("I've only got a moment. What's this about?").waitFor();
   await page.getByRole('button', { name: 'Enable microphone' }).click();
   // Hands-free is on by default; this test drives the manual tap-to-send path.
+  await page.getByLabel(/^Live captions/).check();
+  assert.equal(await page.getByLabel(/^Interrupt by speaking/).isChecked(),false);
   await page.getByLabel(/^Hands-free/).uncheck();
   await page.getByRole('button', { name: 'Tap to speak' }).click();
   await page.getByText('Recording… tap again to send.').waitFor();
+  await page.getByText('Temporary caption').waitFor();
   await page.waitForTimeout(1500);
   await page.getByRole('button', { name: 'Stop and send' }).click();
   await page.getByText('[mock transcription of recorded audio]').waitFor({ timeout: 15000 });
+  assert.equal(await page.getByText('Temporary caption').count(),0);
   // Replies stream (D43): the rep's words show first, the resident's reply follows (or the practice ends).
   await page.waitForFunction(() => !location.pathname.startsWith('/practice/') || document.querySelectorAll('.bubble.resident').length >= 2, null, { timeout: 30_000 });
   if (page.url().includes('/practice/')) {
@@ -90,6 +111,28 @@ test('microphone permission denied → typed fallback still works', async () => 
     await page.getByText('Feedback', { exact: true }).first().waitFor();
     await ctx.close();
   } finally { await plain.close(); }
+});
+
+test('live speech sends PCM in order and saves only the final result on a phone layout', async () => {
+  const {page,ctx,errors}=await as(f.A.rep1);
+  try {
+    await ctx.grantPermissions(['microphone'],{origin:srv.url});
+    await page.goto(srv.url+'/practice');
+    await page.locator('.door-list').getByRole('link',{name:/Interested but busy/}).click();
+    await page.getByRole('button',{name:'Start practice'}).click();
+    await page.getByRole('button',{name:'Enable microphone'}).click();
+    await page.getByLabel(/^Hands-free/).uncheck();
+    await page.getByLabel(/^Live transcription/).click();
+    await page.locator('label').filter({hasText:'Live transcription'}).locator('input:checked:enabled').waitFor({timeout:5000});
+    await page.getByRole('button',{name:'Tap to speak'}).click();
+    await page.getByText('[mock draft]').waitFor({timeout:12000});
+    await page.getByRole('button',{name:'Stop and send'}).click();
+    await page.getByText('[mock final speech]').waitFor({timeout:15000});
+    assert.equal(await page.getByText('[mock draft]').count(),0);
+    assert.deepEqual(errors,[]);
+    await page.getByRole('button',{name:/End practice/}).first().click();
+    await page.waitForURL(/\/sessions\//);
+  } finally {await ctx.close();}
 });
 
 test('manager: overview, team invite link, flagged session review', async () => {
@@ -148,6 +191,7 @@ test('owner suite: only the owner can open it; features, teams, users, messages'
   await other.page.getByRole('heading', { name: 'Page not found' }).waitFor();
   const denied = await other.page.evaluate(async () => (await fetch('/api/owner?view=overview')).status);
   assert.equal(denied, 404);
+  assert.equal(await other.page.evaluate(async () => (await fetch('/api/owner?view=quality')).status), 404);
   await other.ctx.close();
 
   const { page, ctx, errors } = await as(f.B.manager);
@@ -156,6 +200,10 @@ test('owner suite: only the owner can open it; features, teams, users, messages'
   await menu(page, 'Owner');
   await page.getByRole('heading', { name: 'Owner suite' }).waitFor();
   await page.getByText(/active teams/).waitFor();
+
+  await page.getByRole('navigation', { name: 'Owner suite' }).getByRole('link', { name: 'AI quality' }).click();
+  await page.getByRole('heading', { name: /AI quality/ }).waitFor();
+  await page.getByText(/feedback disputes/).waitFor();
 
   // Features: announcement shows on every page; pausing blocks practice for reps.
   await page.getByRole('navigation', { name: 'Owner suite' }).getByRole('link', { name: 'Features' }).click();

@@ -116,7 +116,11 @@ test('demo: pending evaluation seed can be completed; 375px layout has no horizo
 test('demo: manager publishes a new campaign version; older sessions keep v1', async () => {
   const page = await freshPage();
   await demoSwitch(page, 'manager', 'Riley');
-  await menu(page, 'Rules & campaign');
+  const setup = page.locator('.team-setup');
+  await setup.getByText(/Team setup/).waitFor();
+  if (!await setup.evaluate(el => el.hasAttribute('open'))) await setup.locator('summary').click();
+  assert.equal(await setup.getByRole('link').count(), 4);
+  await setup.getByRole('link', { name: 'Campaign rules' }).click();
   await page.getByLabel('Campaign name').fill('Neighbourhood Meal Project — fictional demo (v2)');
   await page.getByRole('button', { name: 'Save draft' }).click();
   await page.getByText('Draft saved.').waitFor();

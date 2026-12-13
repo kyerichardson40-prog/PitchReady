@@ -52,9 +52,13 @@ export function excerpt(text: string, re?: RegExp | null): string {
   return text.includes(clipped) ? clipped : text.trim().slice(0, 280);
 }
 
-export function isGarbled(text: string): boolean {
+export function stripSpeechNoise(text: string): string {
   // Ignore transcription markers ([inaudible], (crosstalk)) and filler sounds before judging.
-  const t = text.replace(/[[(][^\])]*[\])]/g, ' ').replace(/\b(uh+|um+|mm+|er+m?|hmm+|ah+)\b/gi, ' ').trim();
+  return text.replace(/[[(][^\])]*[\])]/g, ' ').replace(/\b(uh+|um+|mm+|er+m?|hmm+|ah+)\b/gi, ' ').trim();
+}
+
+export function isGarbled(text: string): boolean {
+  const t = stripSpeechNoise(text);
   if (!t) return true;
   const letters = (t.match(/[a-z]/gi) ?? []).length;
   const words = t.split(/\s+/).filter((w) => /[a-z]{2,}/i.test(w));

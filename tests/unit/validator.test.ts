@@ -62,3 +62,12 @@ test('rejects freeform text and scores out of range', () => {
   const g = good(); (g.dimensions[4] as any).score = 6;
   assert.equal(validateEvaluation(g, ctx).ok, false);
 });
+
+test('a transcription marker or filler alone cannot support a score in a mixed transcript', () => {
+  const g = good();
+  const noise = { ...transcript[1]!, id: 'rep-2', text: 'Um, [inaudible].' };
+  g.dimensions[4]!.evidence = [{ turn_id: noise.id, quote: noise.text }];
+  const result = validateEvaluation(g, { ...ctx, transcript: [...transcript, noise] });
+  assert.equal(result.ok, false);
+  if (!result.ok) assert.ok(result.errors.some(e => e.includes('score needs evidence')));
+});

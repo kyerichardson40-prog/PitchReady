@@ -21,10 +21,11 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
  * A turn with live updates: the server sends one JSON line per event (rep words saved, reply text
  * so far, each sentence's audio) and finishes with `done` (the usual result) or `error`.
  */
-async function callStream(path: string, init: RequestInit, events: TurnEvents): Promise<TurnResult> {
+export async function callStream(path: string, init: RequestInit, events: TurnEvents): Promise<TurnResult> {
   const headers = new Headers(init.headers);
   if (init.body && !(init.body instanceof FormData)) headers.set('content-type', 'application/json');
   headers.set('accept', 'application/x-ndjson');
+  headers.set('prefer', 'respond-async');
   let res: Response;
   try { res = await fetch(path, { ...init, headers, credentials: 'same-origin' }); }
   catch { throw new RepoError('network_error', 'Could not reach the server. Check your connection and try again.'); }
@@ -101,7 +102,7 @@ export class ApiRepository implements Repository {
     const path = `/api/sessions/${encodeURIComponent(id)}/turns`;
     return events ? callStream(path, { method: 'POST', body: fd }, events) : call<any>(path, { method: 'POST', body: fd });
   }
-  endSession(id: string, input: any) { return post<any>(`/api/sessions/${encodeURIComponent(id)}/end`, input); }
+  endSession(id: string, input: any) { return call<any>(`/api/sessions/${encodeURIComponent(id)}/end`, { method: 'POST', body: JSON.stringify(input), headers: { prefer: 'respond-async' } }); }
   getSession(id: string) { return call<any>(`/api/sessions/${encodeURIComponent(id)}`); }
   retryEvaluation(id: string) { return post<any>(`/api/sessions/${encodeURIComponent(id)}/evaluate`, {}); }
   async reportFeedback(id: string, input: any) { await post(`/api/sessions/${encodeURIComponent(id)}/reports`, input); }

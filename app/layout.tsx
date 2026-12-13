@@ -28,12 +28,12 @@ export async function generateMetadata(): Promise<Metadata> {
     title: { default: `PitchReady${demo}: practise sales conversations with an AI customer`, template: `%s · PitchReady${demo}` },
     description,
     applicationName: 'PitchReady',
-    openGraph: { type: 'website', siteName: 'PitchReady', locale: 'en_GB', title: 'PitchReady: practise the pitch before the real one', description },
-    twitter: { card: 'summary_large_image', title: 'PitchReady: practise the pitch before the real one', description },
+    openGraph: { type: 'website', siteName: 'PitchReady', locale: 'en_GB', title: 'PitchReady | AI sales practice for teams', description },
+    twitter: { card: 'summary_large_image', title: 'PitchReady | AI sales practice for teams', description },
   };
 }
 
-export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#faf7f2' };
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#f8f5eb' };
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   await connection();

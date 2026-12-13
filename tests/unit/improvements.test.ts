@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeProgress, sessionScore } from '../../lib/domain/progress.ts';
+import { nextFocus, computeProgress, sessionScore } from '../../lib/domain/progress.ts';
 import { computeTrend } from '../../lib/domain/metrics.ts';
 import { SilenceDetector } from '../../src/client/voice/recorder.ts';
 import { invitationEmail, managerEmail, sendEmail } from '../../server/services/notify.ts';
@@ -9,7 +9,7 @@ import { isRecoverySession } from '../../server/auth.ts';
 const NOW = new Date(2026, 10, 9, 18, 0, 0);
 const daysAgo = (d: number, h = 12) => new Date(2026, 10, 9 - d, h, 0, 0).toISOString();
 const sess = (id: string, endedAt: string, scores: (number | null)[] | null): any => ({
-  id, status: 'ended', endedAt, scenarioKey: 'busy', scenarioTitle: `Scenario ${id}`, turns: [], corrections: [],
+  id, transcriptRevision: 1, evaluationStatus: 'completed', status: 'ended', endedAt, scenarioKey: 'busy', scenarioTitle: `Scenario ${id}`, turns: [], corrections: [],
   evaluations: scores ? [{ id: `e${id}`, transcriptRevision: 1, status: 'completed', createdAt: endedAt,
     result: { dimensions: ['introduction', 'accuracy', 'listening', 'next_step', 'respect'].map((key, i) => ({ key, score: scores[i] ?? null })) } }] : [],
 });
@@ -70,12 +70,14 @@ test('hands-free: sends after speech then quiet; never on silence alone; ignores
   };
   const speech = run([[0.005, 300], [0.2, 1500], [0.005, 2000]]);
   assert.ok(speech.heard);
-  assert.ok(speech.fired !== null && speech.fired >= 300 + 1500 + 1400 && speech.fired <= 300 + 1500 + 1600, `fired at ${speech.fired}`);
+  assert.ok(speech.fired !== null && speech.fired >= 300 + 1500 + 1850 && speech.fired <= 300 + 1500 + 2000, `fired at ${speech.fired}`);
   assert.deepEqual(run([[0.005, 5000]]), { fired: null, heard: false });
   assert.equal(run([[0.005, 300], [0.2, 100], [0.005, 4000]]).fired, null, 'a cough is not a reply');
-  const pause = run([[0.005, 300], [0.2, 800], [0.005, 900], [0.2, 800], [0.005, 1600]]);
-  assert.ok(pause.fired !== null && pause.fired > 300 + 800 + 900 + 800, 'a short thinking pause does not send');
-  assert.ok(run([[0.05, 300], [0.3, 1000], [0.05, 2000]]).fired !== null, 'works in a noisy room');
+  const pause = run([[0.005, 300], [0.2, 800], [0.005, 1600], [0.2, 800], [0.005, 2100]]);
+  assert.ok(pause.fired !== null && pause.fired > 300 + 800 + 1600 + 800, 'a short thinking pause does not send');
+  assert.ok(run([[0.2, 300], [0.005, 2500]]).fired !== null, 'a short immediate reply is not lost during calibration');
+  assert.deepEqual(run([[0.09, 4000], [0.005, 2500]]), { fired: null, heard: false }, 'steady loud room noise is not speech');
+  assert.ok(run([[0.05, 300], [0.3, 1000], [0.05, 2200]]).fired !== null, 'works in a noisy room');
 });
 
 test('emails: invitation and manager emails are plain text and keep to one line where it matters', () => {
@@ -110,4 +112,13 @@ test('password reset: only a recent recovery sign-in may skip the current passwo
   assert.equal(isRecoverySession(token([{ method: 'recovery', timestamp: now / 1000 - 3600 }]), now), false);
   assert.equal(isRecoverySession(token([{ method: 'password', timestamp: now / 1000 - 60 }]), now), false);
   assert.equal(isRecoverySession('not-a-token', now), false);
+});
+
+test('coaching requires repeated observations on matching versions and excludes pending corrections', () => {
+  const a = sess('a', daysAgo(0), [5, 2, null, 5, 5]);
+  const b = sess('b', daysAgo(1), [5, 1, null, 5, 5]);
+  assert.match(nextFocus([b,a])!, /campaign facts/);
+  assert.equal(nextFocus([a,{ ...b, campaignVersion: 9 }]),null);
+  assert.equal(nextFocus([a,{ ...b, evaluationStatus:'pending' }]),null);
+  assert.equal(sessionScore({...a, transcriptRevision: 2}),null);
 });

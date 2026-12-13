@@ -157,3 +157,29 @@ describe('managers choose the practice length', () => {
     await u(f.B.rep1).rpc('end_session', { session_id: s.id });
   });
 });
+
+test('retry without a named drill reserves just one minute', async () => {
+  const rep = f.B.rep1;
+  const original = await begin(rep);
+  await u(rep).rpc('end_session', { session_id: original.id });
+  const retry: any = await u(rep).rpc('start_session', { scenario_key: 'busy', parent_session_id: original.id, request_id: key('retry') });
+  assert.equal(retry.maxSeconds, 60);
+  assert.equal(retry.maxRepTurns, 5);
+  assert.equal(await one(`select reserved_seconds from public.usage_periods where id=(select usage_period_id from public.sessions where id='${retry.id}')`), '60');
+});
+
+test('quality aggregates are restricted to the service role', async () => {
+  const q = await svc().rpc<{stats: unknown[]}>('owner_ai_quality', {});
+  assert.ok(Array.isArray(q.stats));
+  assert.equal(await one("select has_function_privilege('authenticated','app_api.owner_ai_quality(jsonb)','EXECUTE')"), 'f');
+});
+
+test('owner alert window excludes yesterday and user access', async () => {
+  const before = await svc().rpc<{failed:number}>('owner_ai_alerts',{});
+  await one(`insert into public.provider_attempts(agency_id,operation_id,operation,provider,state,estimated_cost_minor,currency,created_at)
+    values ('${f.A.agency}','alert-old','resident','mock','failed',1,'GBP',now()-interval '1 day'),
+    ('${f.A.agency}','alert-new','resident','mock','uncertain',1,'GBP',now())`);
+  const after = await svc().rpc<{failed:number}>('owner_ai_alerts',{});
+  assert.equal(after.failed,before.failed+1);
+  assert.equal(await one("select has_function_privilege('authenticated','app_api.owner_ai_alerts(jsonb)','EXECUTE')"),'f');
+});

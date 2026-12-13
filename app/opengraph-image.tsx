@@ -1,39 +1,39 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { ImageResponse } from 'next/og';
-import { BRAND_MARK_HEIGHT, BRAND_MARK_PNG, BRAND_MARK_WIDTH } from '../lib/content/brand-mark.ts';
+import { BRAND_MARK_PNG } from '../lib/content/brand-mark.ts';
 
-/** The picture shown when a PitchReady link is shared (WhatsApp, LinkedIn, iMessage…). Brand colours: navy #011F45, mint #00C79C. */
-export const alt = 'PitchReady: practise the pitch before the real one';
+export const alt = 'PitchReady — Practise the pitch before the real one.';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
-export const dynamic = 'force-dynamic';
+export const dynamic = 'force-static';
 
-const NAVY = '#011F45';
-const MINT = '#00C79C';
+const ink = '#152f39';
+const stamp = '#bd4329';
 
-export default function Image() {
+export default async function Image() {
+  // The Open Graph renderer needs WOFF rather than the web UI's WOFF2.
+  const serif = await readFile(join(process.cwd(), 'app/fraunces-share.woff'));
   return new ImageResponse(
-    (
-      <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', background: NAVY, color: '#fff', padding: 72 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
-          {/* The mark is navy, so it sits on a white tile to stay visible on the navy background. */}
-          <div style={{ display: 'flex', width: 96, height: 96, borderRadius: 22, background: '#fff', alignItems: 'center', justifyContent: 'center' }}>
-            <img src={BRAND_MARK_PNG} width={Math.round(BRAND_MARK_WIDTH * 0.55)} height={Math.round(BRAND_MARK_HEIGHT * 0.55)} alt="" />
-          </div>
-          <div style={{ display: 'flex', fontSize: 52, fontWeight: 800, letterSpacing: -1 }}>
-            <span>Pitch</span><span style={{ color: MINT, marginLeft: -12 }}>Ready</span>
-          </div>
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-          <div style={{ display: 'flex', fontSize: 84, fontWeight: 800, lineHeight: 1.05, letterSpacing: -2 }}>Practise the pitch before the real one.</div>
-          <div style={{ display: 'flex', fontSize: 34, color: '#cfd8e6', lineHeight: 1.3 }}>An AI customer for every kind of sales conversation, with feedback that quotes your own words.</div>
-        </div>
-        <div style={{ display: 'flex', gap: 16 }}>
-          {['Doorstep', 'Phone', 'Shop floor', 'Meetings'].map((t) => (
-            <div key={t} style={{ display: 'flex', padding: '10px 24px', borderRadius: 999, fontSize: 26, fontWeight: 700, color: NAVY, background: MINT }}>{t}</div>
+    <div style={{ display: 'flex', width: '100%', height: '100%', flexDirection: 'column', background: '#f8f5eb', color: ink, padding: '54px 74px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', paddingBottom: 26, borderBottom: '2px solid #152f39' }}>
+        <img src={BRAND_MARK_PNG} width={84} height={68} alt="" />
+        <div style={{ fontSize: 54, fontWeight: 700, letterSpacing: -2, marginLeft: 16 }}>PitchReady</div>
+        <div style={{ display: 'flex', marginLeft: 'auto', alignItems: 'center', gap: 9 }}>
+          {[18, 36, 64, 24, 48, 72, 30, 14].map((height) => (
+            <div key={height} style={{ height, width: 9, background: stamp, borderRadius: 6 }} />
           ))}
         </div>
       </div>
-    ),
-    size,
+      <div style={{ display: 'flex', flexDirection: 'column', fontFamily: 'Fraunces', fontSize: 116, letterSpacing: -5, lineHeight: 1.05, marginTop: 37 }}>
+        <div style={{ display: 'flex' }}>Practise the <span style={{ marginLeft: 23 }}>pitch</span></div>
+        <div>before the real one.</div>
+        <svg width="300" height="26" viewBox="0 0 300 26" style={{ position: 'absolute', left: 625, top: 113 }}>
+          <path fill="#df5637" d="M1 17 Q114 -4 292 7 L299 13 Q150 6 16 24 L1 21 Z M89 20 Q202 9 277 16 L268 20 Q210 15 89 24 Z" />
+        </svg>
+      </div>
+      <div style={{ fontSize: 40, color: '#126352', marginTop: 'auto', letterSpacing: -1 }}>An AI customer. Feedback that quotes you.</div>
+    </div>,
+    { ...size, fonts: [{ name: 'Fraunces', data: serif, weight: 600, style: 'normal' }] },
   );
 }

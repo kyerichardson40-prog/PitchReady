@@ -1,3 +1,4 @@
+import { reviewSpeech } from '../../lib/ai/quality.ts';
 /**
  * Deepgram REST adapters (server-only), per developers.deepgram.com (checked 2026-11-06):
  *  - STT: POST https://api.deepgram.com/v1/listen?model=…  body = raw audio, Content-Type = audio MIME,
@@ -32,6 +33,7 @@ export class DeepgramSTT implements SpeechToText {
     };
     const text = body?.results?.channels?.[0]?.alternatives?.[0]?.transcript;
     if (typeof text !== 'string') throw new ProviderError('failed', 'deepgram_stt_shape', 'Unexpected STT response', usage);
+    usage.reviewRequired = reviewSpeech(body.results.channels[0].alternatives[0]);
     return { text: text.trim(), durationSeconds: duration, usage };
   }
 }

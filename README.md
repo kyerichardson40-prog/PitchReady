@@ -48,7 +48,7 @@ Connected mode = real Supabase Auth + Postgres with RLS, server-only providers, 
 
 1. **Supabase project** (or local `supabase start`).
    - Apply migrations in `supabase/migrations/` in order (`supabase db push` or `psql -f`). They need `auth.users`/`auth.uid()` (Supabase provides them) and create `pgcrypto` in `extensions`.
-   - **Expose the `app_api` schema** to the Data API (Dashboard → API settings → Exposed schemas, or `[api] schemas` in `supabase/config.toml`). Do **not** expose `app_private`.
+   - **Keep `public` exposed for RLS-protected session snapshot reads, and expose the `app_api` schema** to the Data API (Dashboard → API settings → Exposed schemas, or `[api] schemas` in `supabase/config.toml`). Do **not** expose `app_private`.
    - Auth: enable email + password, keep email confirmation ON, set Site URL / redirect URL to `APP_BASE_URL/login`.
 2. **.env** (copy `.env.example`):
    - `APP_MODE=connected`, `APP_BASE_URL` (the public https origin in production)

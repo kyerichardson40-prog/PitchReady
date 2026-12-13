@@ -192,6 +192,7 @@ export class DemoRepository implements Repository {
       const me = E.currentUser(s);
       return {
         session,
+        mustSay: s.campaign.published.find(p => p.version === session.campaignVersion)?.pack.must_say,
         reports: s.reports.filter((r) => r.sessionId === id && (me.role === 'manager' || r.reporterId === me.id)),
         reviews: me.role === 'manager' ? s.reviews.filter((r) => r.sessionId === id) : [],
       };

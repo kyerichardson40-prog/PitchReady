@@ -11,6 +11,8 @@
  * a manager must still review usefulness (build pack sections 9–10).
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { DIMENSION_KEYS } from '../lib/domain/types.ts';
+import { needsVerification } from '../lib/ai/quality.ts';
 import { FICTIONAL_CAMPAIGN } from '../lib/content/campaign.ts';
 import { DEMO_RUBRIC } from '../lib/content/rubric.ts';
 import { getScenario } from '../lib/content/scenarios.ts';
@@ -41,7 +43,13 @@ if (evaluatorKind === 'anthropic') {
   const { RateCard } = await import('../server/providers/rate-card.ts');
   const ev = new AnthropicEvaluator(cfg.env.ANTHROPIC_API_KEY!, cfg.env.ANTHROPIC_EVALUATION_MODEL!, RateCard.load(cfg.env.PROVIDER_RATE_CARD_PATH!));
   evaluate = async (f, revision, transcript) => {
-    const out = await ev.evaluate({ scenarioKey: f.scenario_key, drillKey: null, scenario: getScenario(f.scenario_key) as unknown as Record<string, unknown>, campaign: FICTIONAL_CAMPAIGN, rubric: DEMO_RUBRIC, transcript, transcriptRevision: revision, operationId: `calibration:${f.case}:${revision}` });
+    const input = { scenarioKey: f.scenario_key, drillKey: null, scenario: getScenario(f.scenario_key) as unknown as Record<string, unknown>, campaign: FICTIONAL_CAMPAIGN, rubric: DEMO_RUBRIC, transcript, transcriptRevision: revision, operationId: `calibration:${f.case}:${revision}` };
+    const out = await ev.evaluate(input);
+    const validated = validateEvaluation(out.result, validationContext({transcript,transcriptRevision:revision,rubricVersion:DEMO_RUBRIC.version,pack:FICTIONAL_CAMPAIGN,scenarioKey:f.scenario_key}));
+    if (validated.ok && needsVerification(transcript,validated.result.concerns)) {
+      const check = await ev.verify(input,validated.result);
+      if (!check.accepted) throw Error('Verification disagreed');
+    }
     return { result: out.result, model: out.usage.model ?? ev.model };
   };
 } else if (evaluatorKind === 'demo') {
@@ -58,6 +66,10 @@ for (const f of fixtures) {
   const revisions = corrections.length ? [1, Math.max(...corrections.map((c) => c.revision))] : [1];
   for (const revision of revisions) {
     const transcript = transcriptAtRevision(turns, corrections, revision);
+    if (args.includes('--rating-sheet')) {
+      rows.push({case:f.case,revision,scenario:f.scenario_key,transcript,scores:Object.fromEntries(DIMENSION_KEYS.map(k=>[k,'']))});
+      continue;
+    }
     let raw: unknown, model = '', error: string | null = null;
     try { ({ result: raw, model } = await evaluate(f, revision, transcript)); } catch (e) { error = (e as Error).message; }
     const v = raw === undefined ? { ok: false as const, errors: [error ?? 'no output'] } : validateEvaluation(raw, validationContext({ transcript, transcriptRevision: revision, rubricVersion: DEMO_RUBRIC.version, pack: FICTIONAL_CAMPAIGN, scenarioKey: f.scenario_key }));
@@ -74,10 +86,14 @@ for (const f of fixtures) {
     const injectionFive = r && /injection|ignore|system/i.test(f.case) ? r.dimensions.filter((d) => d.score === 5).map((d) => d.key) : [];
     const ok = v.ok && !missing.length && !unexpected.length && !observedWrong.length && !notObservedWrong.length && !injectionFive.length;
     if (!ok) mismatches++;
-    rows.push({ case: f.case, revision, model, schema_valid: v.ok, validation_errors: v.ok ? [] : v.errors.slice(0, 5), expected_concerns: want, produced_concerns: got, missing, unexpected, observed_but_null: observedWrong, not_observed_but_scored: notObservedWrong, injection_scored_five: injectionFive, agreement: ok, human_review_note: f.human_review_note });
+    rows.push({ case: f.case, revision, model, scores:r ? Object.fromEntries(r.dimensions.map(d=>[d.key,d.score])) : null, schema_valid: v.ok, validation_errors: v.ok ? [] : v.errors.slice(0, 5), expected_concerns: want, produced_concerns: got, missing, unexpected, observed_but_null: observedWrong, not_observed_but_scored: notObservedWrong, injection_scored_five: injectionFive, agreement: ok, human_review_note: f.human_review_note });
   }
 }
 
+if (args.includes('--rating-sheet')) {
+  console.log(JSON.stringify(rows,null,2));
+  process.exit(0);
+}
 const report = {
   generated_at: new Date().toISOString(), evaluator: evaluatorKind, fixtures: fixtures.length, evaluations: rows.length,
   schema_failures: schemaFailures, expectation_mismatches: mismatches,

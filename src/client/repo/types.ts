@@ -43,6 +43,7 @@ export interface AppContextData {
   practicePaused?: string | null;
   voice: { stt: boolean; tts: boolean; deviceVoice: boolean };
   liveAi: boolean;
+  qualityDatabase?: boolean;
   demoPeople?: { id: string; name: string; email: string; role: 'manager' | 'rep'; active: boolean }[];
 }
 
@@ -95,7 +96,7 @@ export interface Repository {
   submitTypedTurn(id: string, input: { text: string; expectedSequence: number; idempotencyKey: string }, events?: TurnEvents): Promise<TurnResult>;
   submitAudioTurn(id: string, audio: Blob, meta: { expectedSequence: number; idempotencyKey: string; durationMs: number }, events?: TurnEvents): Promise<TurnResult>;
   endSession(id: string, input: { idempotencyKey: string }): Promise<PracticeSession>;
-  getSession(id: string): Promise<{ session: PracticeSession; reports: FeedbackReport[]; reviews: ManagerReview[] }>;
+  getSession(id: string): Promise<{ session: PracticeSession; mustSay?: MustSay[] | null; reports: FeedbackReport[]; reviews: ManagerReview[] }>;
   retryEvaluation(id: string): Promise<PracticeSession>;
   reportFeedback(id: string, input: { reason: FeedbackReport['reason']; description: string; turnId?: string | null }): Promise<void>;
   requestDeletion(input: { scope: 'my_transcripts' | 'my_account'; note?: string }): Promise<void>;

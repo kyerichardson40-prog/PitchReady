@@ -1,3 +1,4 @@
+import { InterruptionGate } from './live.ts';
 import { LIMITS } from '../../../lib/domain/limits.ts';
 
 export type MicState =
@@ -35,32 +36,93 @@ export function pickMimeType(): string | null {
 export const HANDS_FREE_RECORDING_TEXT = 'Listening… it sends when you stop talking, or tap to send now.';
 
 /**
- * Decides when someone has finished speaking, from a stream of loudness readings (0–1).
- * The first quarter-second sets the room's background level; speech is anything clearly above it.
- * "Finished" = speech was heard for at least 0.3 s in total, then 1.4 s of quiet.
+ * Estimates room noise from the quiet envelope instead of treating a loud room as speech.
+ * A short startup buffer gives "yes" / "no" credit if the user speaks as soon as the mic
+ * opens and the level then drops. Loudness alone cannot reliably tell speech from other sounds.
  */
 export class SilenceDetector {
+  private quietMs: number;
+  constructor(fast = false) { this.quietMs = fast ? 950 : SilenceDetector.QUIET_MS; }
   private startedAt: number | null = null;
-  private ambient = 0; private ambientN = 0;
-  private speechMs = 0; private quietSince: number | null = null; private last: number | null = null;
-  static readonly CALIBRATE_MS = 250; static readonly MIN_SPEECH_MS = 300; static readonly QUIET_MS = 1400;
+  private last: number | null = null;
+  private floor: number | null = null;
+  private startup: { level: number; duration: number }[] = [];
+  private speechMs = 0;
+  private quietSince: number | null = null;
+  private sent = false;
+  static readonly CALIBRATE_MS = 250;
+  static readonly STARTUP_MS = 720;
+  static readonly MIN_SPEECH_MS = 250;
+  static readonly QUIET_MS = 1850;
   get heardSpeech() { return this.speechMs >= SilenceDetector.MIN_SPEECH_MS; }
-  /** Returns true once, when the speaker has finished. */
+
+  /** Returns true once, after speech followed by sustained quiet. */
   feed(level: number, now: number): boolean {
+    if (this.sent || !Number.isFinite(level)) return false;
     this.startedAt ??= now;
-    const dt = this.last === null ? 0 : now - this.last;
+    // A delayed browser timer is not evidence that a loud sample lasted the whole gap.
+    const dt = this.last === null ? 80 : Math.max(0, Math.min(now - this.last, 100));
     this.last = now;
-    if (now - this.startedAt < SilenceDetector.CALIBRATE_MS) { this.ambient += level; this.ambientN++; return false; }
-    const floor = this.ambientN ? this.ambient / this.ambientN : 0;
-    const threshold = Math.min(0.08, Math.max(0.02, floor * 2.5));
-    if (level >= threshold) { this.speechMs += dt; this.quietSince = null; return false; }
-    if (!this.heardSpeech) return false;
+    const age = now - this.startedAt;
+    this.floor = Math.min(this.floor ?? level, level);
+    const threshold = Math.max(0.018, this.floor * 1.8 + 0.004);
+    if (age < SilenceDetector.STARTUP_MS) {
+      this.startup.push({ level, duration: dt });
+      this.speechMs = this.startup.reduce((sum, frame) => sum + (frame.level >= threshold ? frame.duration : 0), 0);
+      if (age < SilenceDetector.CALIBRATE_MS) return false;
+    } else {
+      this.startup = [];
+      if (level >= threshold) this.speechMs += dt;
+    }
+    if (level >= threshold || !this.heardSpeech) {
+      this.quietSince = null;
+      return false;
+    }
     this.quietSince ??= now;
-    return now - this.quietSince >= SilenceDetector.QUIET_MS;
+    this.sent = now - this.quietSince >= this.quietMs;
+    return this.sent;
   }
 }
 
 export class TurnRecorder {
+  /** Local level detection only. No recording or upload while monitoring playback. */
+  watchPlayback(interrupt: () => void) {
+    if (!this.stream || !this.hasStream) return;
+    let source: MediaStreamAudioSourceNode | undefined;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const dispose = () => { clearInterval(timer); source?.disconnect(); };
+    try {
+      this.audioCtx ??= new AudioContext();
+      void this.audioCtx.resume().catch(dispose);
+      source = this.audioCtx.createMediaStreamSource(this.stream);
+      const analyser = this.audioCtx.createAnalyser();
+      analyser.fftSize = 1024;
+      source.connect(analyser);
+      const samples = new Float32Array(analyser.fftSize);
+      const gate = new InterruptionGate();
+      const start = performance.now();
+      timer = setInterval(() => {
+        analyser.getFloatTimeDomainData(samples);
+        const power = samples.reduce((sum,x) => sum+x*x,0);
+        if (gate.feed(Math.sqrt(power / samples.length),performance.now()-start)) {
+          dispose();
+          interrupt();
+        }
+      }, 32);
+      return dispose;
+    } catch { dispose(); }
+  }
+
+  private pcmReady=false;
+  async prepareLive() {
+    this.audioCtx ??= new AudioContext();
+    await this.audioCtx.resume();
+    if (!this.pcmReady) await this.audioCtx.audioWorklet.addModule('/pr-pcm.js');
+    this.pcmReady=true;
+  }
+  get liveInput() {
+    return this.pcmReady && this.stream && this.audioCtx?.state==='running' ? {context:this.audioCtx, stream:this.stream} : null;
+  }
   private stream: MediaStream | null = null;
   private rec: MediaRecorder | null = null;
   private chunks: Blob[] = [];
@@ -71,8 +133,10 @@ export class TurnRecorder {
   onAutoStop: (() => void) | null = null;
   /** Hands-free: stop by itself when the speaker goes quiet. */
   autoStopOnSilence = false;
+  fastReplies = false;
   private audioCtx: AudioContext | null = null;
   private meter: ReturnType<typeof setInterval> | null = null;
+  private meterSource: MediaStreamAudioSourceNode | null = null;
   private detector: SilenceDetector | null = null;
   /** Whether any speech was detected in the current/last recording (hands-free only; true otherwise). */
   get heardSpeech() { return this.detector ? this.detector.heardSpeech : true; }
@@ -86,21 +150,26 @@ export class TurnRecorder {
       this.audioCtx ??= new AC();
       void this.audioCtx.resume().catch(() => {});
       const src = this.audioCtx.createMediaStreamSource(this.stream);
+      this.meterSource = src;
       const analyser = this.audioCtx.createAnalyser();
       analyser.fftSize = 1024;
       src.connect(analyser);
       const buf = new Float32Array(analyser.fftSize);
-      const det = new SilenceDetector();
+      const det = new SilenceDetector(this.fastReplies);
       this.detector = det;
       this.meter = setInterval(() => {
         analyser.getFloatTimeDomainData(buf);
         let sum = 0;
         for (let i = 0; i < buf.length; i++) sum += buf[i]! * buf[i]!;
-        if (det.feed(Math.sqrt(sum / buf.length), performance.now())) { this.stopMeter(); try { src.disconnect(); } catch { /* ignore */ } this.onAutoStop?.(); }
+        if (det.feed(Math.sqrt(sum / buf.length), performance.now())) { this.stopMeter(); this.onAutoStop?.(); }
       }, 80);
-    } catch { this.detector = null; }
+    } catch { this.stopMeter(); this.detector = null; }
   }
-  private stopMeter() { if (this.meter) { clearInterval(this.meter); this.meter = null; } }
+  private stopMeter() {
+    if (this.meter) { clearInterval(this.meter); this.meter = null; }
+    this.meterSource?.disconnect();
+    this.meterSource = null;
+  }
 
   /** Must be called from a user gesture. */
   async requestPermission(): Promise<'ready' | 'permission_denied' | 'unsupported' | 'failed'> {
@@ -154,6 +223,7 @@ export class TurnRecorder {
     this.stopMeter();
     void this.audioCtx?.close().catch(() => {});
     this.audioCtx = null;
+    this.pcmReady=false;
     try { if (this.rec && this.rec.state !== 'inactive') { this.discard = true; this.rec.stop(); } } catch { /* ignore */ }
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;

@@ -1,5 +1,6 @@
 'use client';
-import { endReasonText } from '../../../lib/domain/end-reasons.ts';
+import { coachingCue } from '../../../lib/domain/progress.ts';
+import { CopyInviteLink } from '../components/CopyInviteLink.tsx';
 import { CHANNEL_INFO, SALES_CHANNELS, salesContextOf, type SalesChannel, type SalesContext } from '../../../lib/domain/sales.ts';
 import { SALES_TEMPLATES, getTemplate, type SalesTemplate } from '../../../lib/content/templates.ts';
 import { useEffect, useState } from 'react';
@@ -72,6 +73,13 @@ export function ManagerOverviewPage() {
   const best = scored[0];
   const weakest = scored.length > 1 ? scored.at(-1) : undefined;
   const leftPct = o && o.allowanceSeconds > 0 ? Math.max(0, Math.min(100, (o.remainingSeconds / o.allowanceSeconds) * 100)) : 0;
+  const setup = [
+    { done: !!ctx?.campaign, title: 'Campaign rules', path: '/manager/campaign', hint: 'Check the facts and must-say lines before inviting reps.' },
+    { done: !!ctx?.scenarios.length, title: 'Practice scenarios', path: '/manager/scenarios', hint: 'Choose a customer your team will meet.' },
+    { done: reps.length > 0, title: 'First active rep', path: '/manager/reps', hint: 'Invite a rep and ask them to accept the link.' },
+    { done: reps.some(r => r.completed > 0), title: 'First completed practice', path: '/manager/tasks', hint: 'Assign a short practice and ask the rep to finish it.' },
+  ];
+  const ready = setup.filter(item => item.done).length;
   const periodEnd = ctx?.usage?.periodEnd ?? null;
 
   return (
@@ -83,6 +91,20 @@ export function ManagerOverviewPage() {
             <option value={7}>Last 7 days</option><option value={14}>Last 14 days</option><option value={30}>Last 30 days</option>
           </select></div>
       </div>
+
+      {roster.data && !roster.error && (
+        <details className="card team-setup" open={ready < setup.length}>
+          <summary>Team setup · {ready} of {setup.length} complete</summary>
+          <ol>
+            {setup.map(item => (
+              <li key={item.path}>
+                <Link to={item.path}>{item.title}</Link> · {item.done ? 'Complete' : 'To do'}
+                {(!item.done || item.path === '/manager/campaign') && <div className="small muted">{item.hint}</div>}
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
 
       {ov.loading && !o ? <Loading /> : ov.error ? <ErrorBox message={ov.error} onRetry={ov.reload} /> : o && (
         <>
@@ -107,7 +129,7 @@ export function ManagerOverviewPage() {
               </li>
               {best && <li className="ok">The team is strongest at <strong>{label(best.key).toLowerCase()}</strong> (average {best.mean!.toFixed(1)} out of 5).</li>}
               {weakest && weakest.mean! < (best?.mean ?? 5) && <li className={weakest.mean! < 3 ? 'warn' : 'neutral'}>The area to work on is <strong>{label(weakest.key).toLowerCase()}</strong> (average {weakest.mean!.toFixed(1)} out of 5).{' '}
-                <Link to="/manager/scenarios">Choose scenarios</Link> that practise it.</li>}
+                {coachingCue[weakest.key as keyof typeof coachingCue]}{' '}<Link to="/manager/scenarios">Choose scenarios</Link> that practise it.</li>}
               {!best && o.activeReps > 0 && <li className="neutral">Scores appear once your team has done at least {MIN_SAMPLE} sessions.</li>}
               <li className={leftPct < 20 ? 'warn' : 'neutral'}>
                 {Math.floor(Math.max(0, o.remainingSeconds) / 60).toLocaleString('en-GB')} minutes of practice time left{periodEnd ? <> until {new Date(periodEnd).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}</> : null}.{leftPct < 20 && ' Running low: practice stops when it runs out.'}
@@ -239,7 +261,6 @@ export function ManagerRepsPage() {
   const [role, setRole] = useState<'rep' | 'manager'>('rep');
   const [link, setLink] = useState<{ link: string; expiresAt: string; emailed?: boolean; email?: string } | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
   if (guard) return guard;
   const r = roster.data;
   const act = async (fn: () => Promise<unknown>) => { setErr(null); try { await fn(); roster.reload(); } catch (e: any) { setErr(e.message); } };
@@ -255,7 +276,7 @@ export function ManagerRepsPage() {
           <div className="card invite-card">
             <h2>Invite someone</h2>
             <p className="small muted">This creates a single-use link. If we can’t email it to them for you, copy it and send it yourself.</p>
-            <form onSubmit={async (e) => { e.preventDefault(); setCopied(false); await act(async () => { const sentTo = email; setLink({ ...(await repo.createInvitation({ email, role })), email: sentTo }); setEmail(''); }); }}>
+            <form onSubmit={async (e) => { e.preventDefault(); await act(async () => { const sentTo = email; setLink({ ...(await repo.createInvitation({ email, role })), email: sentTo }); setEmail(''); }); }}>
               <div className="grid two">
                 <div className="field"><label htmlFor="inv-email">Email</label><input id="inv-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></div>
                 <div className="field"><label htmlFor="inv-role">Role</label><select id="inv-role" value={role} onChange={(e) => setRole(e.target.value as 'rep')}><option value="rep">Rep</option><option value="manager">Manager</option></select></div>
@@ -266,7 +287,7 @@ export function ManagerRepsPage() {
               <div className="alert info" style={{ marginTop: '0.75rem' }}>
                 <p role="status"><strong>{link.emailed ? `Invitation emailed to ${link.email}. Ask them to check their spam or junk folder if it hasn’t arrived.` : 'Not emailed: copy this link and send it to them yourself.'}</strong></p>
                 <p style={{ wordBreak: 'break-all' }}><strong>Invite link</strong> (shown once; expires {fmtDate(link.expiresAt)}):<br /><code>{link.link}</code></p>
-                <button className="btn" onClick={async () => { try { await navigator.clipboard.writeText(link.link); setCopied(true); } catch { setCopied(false); } }}>{copied ? 'Copied' : 'Copy link'}</button>
+                <CopyInviteLink key={link.link} link={link.link} />
               </div>
             )}
           </div>
@@ -424,9 +445,9 @@ export function ManagerSessionPage({ id }: { id: string }) {
     <div className="stack">
       <Link to="/manager">← Overview</Link>
       <div className="spread"><h1 style={{ margin: 0 }}>{session.repName} · {sessionTitle(session)}</h1><StatusTag s={session} /></div>
-      <p className="small muted">{fmtDate(session.startedAt)} · campaign v{session.campaignVersion} · rubric {session.rubricVersion} · transcript revision {session.transcriptRevision} · {session.usedSeconds ?? 0}s · ended: {endReasonText(session.endReason)}</p>
+      <p className="small muted">{fmtDate(session.startedAt)} · campaign v{session.campaignVersion} · rubric {session.rubricVersion} · transcript revision {session.transcriptRevision} · {session.usedSeconds ?? 0}s · ended: {session.endReason?.replace(/_/g, ' ') ?? '—'}</p>
       {err && <ErrorBox message={err} />}{msg && <div className="alert info" role="status">{msg}</div>}
-      {session.evaluationStatus === 'completed' ? <FeedbackView session={session} audience="manager" mustSay={ctx?.campaign?.mustSay} /> : (
+      {session.evaluationStatus === 'completed' ? <FeedbackView session={session} audience="manager" mustSay={q.data?.mustSay ?? (ctx?.campaign?.version === session.campaignVersion ? ctx.campaign.mustSay : undefined)} /> : (
         <div className="card"><h2>Feedback {session.evaluationStatus}</h2><Transcript session={session} />
           {session.status !== 'active' && <button className="btn" style={{ marginTop: '0.75rem' }} onClick={async () => { try { await repo.retryEvaluation(session.id); q.reload(); } catch (e: any) { setErr(e.message); } }}>Run feedback again</button>}</div>
       )}

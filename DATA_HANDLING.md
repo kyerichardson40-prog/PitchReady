@@ -25,7 +25,7 @@ Demo mode stores only fictional data in the browser's localStorage, never on a s
 
 ## Shared with providers (when enabled)
 
-- **Deepgram** (speech-to-text): the rep's recorded turn audio. (Text-to-speech): the resident's generated line.
+- **Deepgram** (speech-to-text): the rep's recorded turn audio. Optional live transcription sends microphone audio in short chunks during recording. Cancelling stops further capture but cannot recall audio already sent. Interim captions are temporary and only finalised words reach scoring. (Text-to-speech): the resident's generated line.
 - **Anthropic** (resident and evaluator): the fictional scenario, approved campaign facts, rubric and the session transcript.
 
 This app does not control how providers retain or use this data. **Before launch, verify and record** each provider's current data-retention/training settings for the account used (including any zero-retention or opt-out options), data location, sub-processors and contract terms. The statement shown to reps ("raw audio is not retained by this app by default") deliberately says nothing about providers.
