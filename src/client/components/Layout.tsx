@@ -56,10 +56,21 @@ export function Layout({ children }: { children: ReactNode }) {
       <header className="topbar">
         <div className="topbar-inner">
           <Link to={role === 'manager' ? '/manager' : role ? '/practice' : '/'} className="brand"><img className="brand-mark" src="/images/brand/mark.png" alt="" width={39} height={32} /><span className="brand-name">PitchReady</span><small>{repo.mode === 'demo' ? 'demo' : 'pilot'}</small></Link>
+          <nav className="desk-links" aria-label="Shortcuts">
+            {menuLinks.filter(([href]) => href !== '/').slice(0, 4).map(([href, label]) => (
+              <Link key={href} to={href} current={isCurrent(href)}>{label}</Link>
+            ))}
+          </nav>
           {!ctx?.user && pathname !== '/login' && <Link to="/login" className="btn primary header-signin">Sign in</Link>}
           <SiteMenu pathname={pathname} links={menuLinks} isCurrent={isCurrent} who={ctx?.user ? ctx.user.name || ctx.user.email : null} signOut={signOut} />
         </div>
       </header>
+      {!SITE_PAGES.has(pathname) && (
+        <div className="section-line">
+          <span>{role === 'manager' ? 'Manager' : role === 'rep' ? 'Rep' : 'PitchReady'}</span>
+          <span>{menuLinks.find(([href]) => isCurrent(href))?.[1] ?? (pathname === '/manager' ? 'Overview' : 'Account')}</span>
+        </div>
+      )}
       <main id="main" tabIndex={-1} className={SITE_PAGES.has(pathname) ? 'main-wide' : undefined}>{children}</main>
     </>
   );

@@ -48,51 +48,55 @@ export function PracticePage() {
         {remaining !== null && <span className="time-pill" aria-label="Team practice time remaining">Team time left <strong>{fmtMinutes(Math.max(0, remaining))}</strong></span>}
       </div>
       <RepTasksCard />
-      <div className="card rules-card">
-        <div className="row"><span className="tag teal">{CHANNEL_INFO[ctx.campaign.salesContext.channel].label}</span>{ctx.campaign.fictional && <FictionalTag />}<span className="tag">Version {ctx.campaign.version}</span></div>
-        <h2 style={{ marginTop: '0.5rem' }}>{ctx.campaign.name}</h2>
-        {ctx.campaign.mustSay.length > 0 && (
-          <details><summary>What you must say</summary>
-            <ul className="small">{ctx.campaign.mustSay.map((m) => <li key={m.id}>{m.text}</li>)}</ul>
-          </details>
-        )}
-        {(ctx.campaign.neverSay.length > 0 || ctx.campaign.forbiddenClaims.length > 0) && (
-          <details><summary>What you must never say</summary>
-            <ul className="small">
-              {ctx.campaign.neverSay.map((p) => <li key={p}>“{p}”</li>)}
-              {ctx.campaign.forbiddenClaims.map((p) => <li key={p}>{p}</li>)}
-            </ul>
-          </details>
-        )}
-        <details><summary>Approved facts you can use</summary>
-          <ul className="small">{ctx.campaign.facts.map((f) => <li key={f.id}><strong>{f.id}</strong> {f.text}</li>)}</ul>
-        </details>
-        {ctx.campaign.objectionAnswers.length > 0 && (
-          <details><summary>Approved answers to common objections</summary>
-            <dl className="small">{ctx.campaign.objectionAnswers.map((o) => <div key={o.objection} className="qa"><dt>“{o.objection}”</dt><dd>{o.answer}</dd></div>)}</dl>
-          </details>
-        )}
-      </div>
       {active && <div className="alert warn">You have a practice in progress. <Link to={`/sessions/${active.id}`}>Open it</Link> or let it time out.</div>}
       {remaining !== null && remaining < (ctx.campaign?.practiceMinutes ?? 3) * 60 && <div className="alert warn">Not enough team allowance left to start a full {ctx.campaign?.practiceMinutes ?? 3}-minute session. Speak to your manager.</div>}
+      <div className="practice-index">
+        <div className="card rules-card">
+          <div className="row"><span className="tag teal">{CHANNEL_INFO[ctx.campaign.salesContext.channel].label}</span>{ctx.campaign.fictional && <FictionalTag />}<span className="tag">Version {ctx.campaign.version}</span></div>
+          <h2 style={{ marginTop: '0.5rem' }}>{ctx.campaign.name}</h2>
+          {ctx.campaign.mustSay.length > 0 && (
+            <details><summary>What you must say</summary>
+              <ul className="small">{ctx.campaign.mustSay.map((m) => <li key={m.id}>{m.text}</li>)}</ul>
+            </details>
+          )}
+          {(ctx.campaign.neverSay.length > 0 || ctx.campaign.forbiddenClaims.length > 0) && (
+            <details><summary>What you must never say</summary>
+              <ul className="small">
+                {ctx.campaign.neverSay.map((p) => <li key={p}>“{p}”</li>)}
+                {ctx.campaign.forbiddenClaims.map((p) => <li key={p}>{p}</li>)}
+              </ul>
+            </details>
+          )}
+          <details><summary>Approved facts you can use</summary>
+            <ul className="small">{ctx.campaign.facts.map((f) => <li key={f.id}><strong>{f.id}</strong> {f.text}</li>)}</ul>
+          </details>
+          {ctx.campaign.objectionAnswers.length > 0 && (
+            <details><summary>Approved answers to common objections</summary>
+              <dl className="small">{ctx.campaign.objectionAnswers.map((o) => <div key={o.objection} className="qa"><dt>“{o.objection}”</dt><dd>{o.answer}</dd></div>)}</dl>
+            </details>
+          )}
+        </div>
+        <section aria-label="Practice scenarios">
+          <h2>Choose a scenario</h2>
+          {suggested.size > 0 && <p className="small muted">Suggested scenarios work on what you said you find hardest. <Link to="/welcome">Change your answers</Link></p>}
+          <ul className="door-list">
+            {[...ctx.scenarios].sort((a, b) => Number(suggested.has(b.key)) - Number(suggested.has(a.key))).map((s, i) => (
+              <li key={s.key}>
+                <Link to={`/practice/${s.key}`} className={`door-card paint-${i % 4}`}>
+                  <span className="door-ico" aria-hidden="true"><span className="door-ico-light" /><span className="door-ico-leaf"><span className="door-ico-plate">{i + 1}</span></span></span>
+                  <span className="door-card-body">
+                    {suggested.has(s.key) && <span className="suggested-tag">Suggested for you</span>}
+                    <strong className="door-card-title">{s.title}</strong>
+                    <span className="door-card-quote">“{s.opener}”</span>
+                    <span className="door-card-skill">Practises: {s.skill}</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
       {history.data && <ProgressCard sessions={history.data} />}
-      <h2>Choose a scenario</h2>
-      {suggested.size > 0 && <p className="small muted">Suggested scenarios work on what you said you find hardest. <Link to="/welcome">Change your answers</Link></p>}
-      <ul className="door-list">
-        {[...ctx.scenarios].sort((a, b) => Number(suggested.has(b.key)) - Number(suggested.has(a.key))).map((s, i) => (
-          <li key={s.key}>
-            <Link to={`/practice/${s.key}`} className={`door-card paint-${i % 4}`}>
-              <span className="door-ico" aria-hidden="true"><span className="door-ico-light" /><span className="door-ico-leaf"><span className="door-ico-plate">{i + 1}</span></span></span>
-              <span className="door-card-body">
-                {suggested.has(s.key) && <span className="suggested-tag">Suggested for you</span>}
-                <strong className="door-card-title">{s.title}</strong>
-                <span className="door-card-quote">“{s.opener}”</span>
-                <span className="door-card-skill">Practises: {s.skill}</span>
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
       <h2>Previous practice</h2>
       {history.loading ? <Loading /> : history.error ? <ErrorBox message={history.error} onRetry={history.reload} /> : recent.length === 0 ? <Empty>No practice yet. Start with any scenario above.</Empty> : (
         <ul className="scenario-list">

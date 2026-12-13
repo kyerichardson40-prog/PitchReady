@@ -18,9 +18,10 @@ const out = await build({
   logLevel: 'warning',
 });
 const js = out.outputFiles[0]!.text.replace(/<\/script/gi, '<\\/script');
-// One self-contained file: the self-hosted font and the founder photo are embedded as data URIs.
+// One self-contained file: the self-hosted fonts, logo and founder photo are embedded as data URIs.
 const font = readFileSync(join(root, 'public/fonts/bricolage-grotesque.woff2')).toString('base64');
-const css = readFileSync(join(root, 'src/client/styles.css'), 'utf8').replace('url("/fonts/bricolage-grotesque.woff2")', `url("data:font/woff2;base64,${font}")`);
+const serif = readFileSync(join(root, 'public/fonts/fraunces.woff2')).toString('base64');
+const css = readFileSync(join(root, 'src/client/styles.css'), 'utf8').replace('url("/fonts/fraunces.woff2")', `url("data:font/woff2;base64,${serif}")`).replace('url("/fonts/bricolage-grotesque.woff2")', `url("data:font/woff2;base64,${font}")`);
 const html = `<!DOCTYPE html>
 <html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>PitchReady demo (fictional)</title><meta name="theme-color" content="#faf7f2">
@@ -29,5 +30,6 @@ const html = `<!DOCTYPE html>
 `;
 mkdirSync(join(root, 'dist'), { recursive: true });
 const photo = `data:image/jpeg;base64,${readFileSync(join(root, 'public/images/kye-richardson.jpg')).toString('base64')}`;
-writeFileSync(join(root, 'dist/pitchready-demo.html'), html.replaceAll('/images/kye-richardson.jpg', photo));
+const mark = `data:image/png;base64,${readFileSync(join(root, 'public/images/brand/mark.png')).toString('base64')}`;
+writeFileSync(join(root, 'dist/pitchready-demo.html'), html.replaceAll('/images/brand/mark.png', mark).replaceAll('/images/kye-richardson.jpg', photo));
 console.log(`Standalone demo written: dist/pitchready-demo.html (${(html.length / 1024).toFixed(0)} KiB)`);
