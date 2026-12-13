@@ -392,7 +392,7 @@ export function PracticeSessionPage({ scenarioId }: { scenarioId: string }) {
 
   if (!scenario) return <ErrorBox message="This scenario isn’t in your practice list. Choose one from Practise." />;
   if (ctx?.user?.role !== 'rep') return <ErrorBox message="Practice is available in the rep view." />;
-  const limits = session ? limitsOfSession(session) : sessionLimits(drill || (parentId && ctx?.qualityDatabase!==false) ? 'drill' : 'full', ctx?.campaign?.practiceMinutes);
+  const limits = session ? limitsOfSession(session) : sessionLimits(drill || (parentId && ctx?.shortUnnamedRetry!==false) ? 'drill' : 'full', ctx?.campaign?.practiceMinutes);
   const repTurns = session?.turns.filter((t) => t.speaker === 'rep').length ?? 0;
 
   if (!session) {
