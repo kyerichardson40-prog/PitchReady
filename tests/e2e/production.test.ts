@@ -75,3 +75,17 @@ test('production: demo mode refuses to start', async () => {
   });
   assert.equal(code, 1);
 });
+
+test('shared links use the PitchReady team title and a wide PNG card', async () => {
+  const html = await (await fetch(srv.url + '/', { headers: { 'user-agent': 'Twitterbot/1.0' } })).text();
+  assert.match(html, /property="og:title" content="PitchReady \| AI sales practice for teams"/);
+  const image = html.match(/property="og:image" content="([^"]+)"/)?.[1];
+  assert.ok(image);
+  assert.ok(html.includes(`name="twitter:image" content="${image}"`));
+  const url = new URL(image);
+  const response = await fetch(srv.url + url.pathname + url.search);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type') ?? '', /^image\/png/);
+  const png = Buffer.from(await response.arrayBuffer());
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630]);
+});
