@@ -154,6 +154,7 @@ test('owner suite: only the owner can open it; features, teams, users, messages'
   await other.page.getByRole('heading', { name: 'Page not found' }).waitFor();
   const denied = await other.page.evaluate(async () => (await fetch('/api/owner?view=overview')).status);
   assert.equal(denied, 404);
+  assert.equal(await other.page.evaluate(async () => (await fetch('/api/owner?view=quality')).status), 404);
   await other.ctx.close();
 
   const { page, ctx, errors } = await as(f.B.manager);
@@ -162,6 +163,10 @@ test('owner suite: only the owner can open it; features, teams, users, messages'
   await menu(page, 'Owner');
   await page.getByRole('heading', { name: 'Owner suite' }).waitFor();
   await page.getByText(/active teams/).waitFor();
+
+  await page.getByRole('navigation', { name: 'Owner suite' }).getByRole('link', { name: 'AI quality' }).click();
+  await page.getByRole('heading', { name: /AI quality/ }).waitFor();
+  await page.getByText(/feedback disputes/).waitFor();
 
   // Features: announcement shows on every page; pausing blocks practice for reps.
   await page.getByRole('navigation', { name: 'Owner suite' }).getByRole('link', { name: 'Features' }).click();
