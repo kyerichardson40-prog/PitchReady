@@ -178,7 +178,7 @@ async function continueResident(p: Providers, user: AuthUser, session: PracticeS
   try {
     const opId = `resident:${session.id}:${requestId}`;
     const ctxIn = { scenario, drillKey: session.drillKey, campaign, transcript, repliesLeft: limitsOfSession(session).maxRepTurns - transcript.filter((t) => t.speaker === 'rep').length, operationId: opId };
-    reply = await metered(p, { sessionId: session.id, operationId: opId, operation: 'resident', model: p.resident.model, sizeHint: JSON.stringify(transcript).length },
+    reply = await metered(p, { sessionId: session.id, operationId: opId, operation: 'resident', model: p.resident.model, sizeHint: JSON.stringify(ctxIn).length },
       () => (voice && p.resident.replyStream ? p.resident.replyStream(ctxIn, (soFar) => voice.feed(soFar)) : p.resident.reply(ctxIn)));
   } catch (e) {
     voice?.cancel();
@@ -186,6 +186,10 @@ async function continueResident(p: Providers, user: AuthUser, session: PracticeS
     // Uncertain attempts are recorded, never silently reissued.
     if (e instanceof ApiError && e.code === 'operation_in_progress') throw e;
     const failed = await svc.rpc<PracticeSession>('fail_session', { session_id: session.id });
+    if (failed.status === 'ended') {
+      await evaluateAfterEnd(session.id, schedule);
+      return { session: await refreshed(db, failed), residentAudio: null, notices: ['The customer stopped responding. Your saved replies will be reviewed. No practice time was used.'] };
+    }
     const msg = e instanceof ProviderError && e.kind === 'uncertain'
       ? 'The AI customer did not respond in time, so this practice was stopped. Your transcript is saved and no allowance was used.'
       : 'The AI customer is unavailable right now, so this practice was stopped. Your transcript is saved and no allowance was used.';

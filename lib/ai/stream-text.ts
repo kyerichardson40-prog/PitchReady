@@ -59,3 +59,16 @@ export function speakableChunks(text: string): string[] {
   if (rest) out.push(rest);
   return out.filter(Boolean);
 }
+
+/**
+ * The longest run of complete sentences in `text` that fits in `max` characters; "" if there is no
+ * complete sentence. Used to keep a customer reply that was cut off or ran long.
+ */
+export function wholeSentences(text: string, max: number): string {
+  const t = text.trim().slice(0, max);
+  if (!t) return '';
+  if (t.length === text.trim().length && /[.!?…]["'”’)]*$/.test(t)) return t;
+  let end = 0;
+  for (const m of t.matchAll(/[.!?…]+["'”’)]*(?=\s|$)/g)) end = m.index! + m[0].length;
+  return end >= 2 ? t.slice(0, end).trim() : '';
+}

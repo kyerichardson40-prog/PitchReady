@@ -1,3 +1,4 @@
+import { OUTPUT_TOKENS } from '../../lib/ai/policy.ts';
 /**
  * Provider unit prices used for spend estimates. Values are supplied by the operator from current
  * provider pricing pages — none are shipped in this repository. All amounts are MINOR units of
@@ -44,8 +45,8 @@ export class RateCard {
   /** Conservative pre-call estimates (upper bounds). */
   estimate(op: 'resident' | 'evaluate' | 'stt' | 'tts', model: string, sizeHint: number): number {
     switch (op) {
-      case 'resident': return this.anthropicCost(model, Math.ceil(sizeHint / 3) + 2000, 300);
-      case 'evaluate': return this.anthropicCost(model, Math.ceil(sizeHint / 3) + 4000, 3000);
+      case 'resident': return this.anthropicCost(model, Math.ceil(sizeHint / 3) + 2000, OUTPUT_TOKENS.resident);
+      case 'evaluate': return this.anthropicCost(model, Math.ceil(sizeHint / 3) + 4000, OUTPUT_TOKENS.evaluate);
       case 'stt': return this.sttCost(model, Math.max(1, sizeHint));
       case 'tts': return this.ttsCost(model, Math.max(1, sizeHint));
     }

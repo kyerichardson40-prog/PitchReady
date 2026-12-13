@@ -259,7 +259,7 @@ export function startSession(s: DemoState, input: { scenarioKey: ScenarioKey; dr
     if (parent.repId !== me.id) throw new DemoError('invalid_parent', 'Drill parent must be one of your sessions.');
   }
   const pub = currentPublished(s);
-  const { maxSeconds, maxRepTurns } = sessionLimits(kind, practiceMinutesOf(pub.pack));
+  const { maxSeconds, maxRepTurns } = sessionLimits(input.parentSessionId ? 'drill' : kind, practiceMinutesOf(pub.pack));
   if (remainingSeconds(s) < maxSeconds) throw new DemoError('allowance_exhausted', `Not enough practice allowance left: a ${kind === 'drill' ? 'drill' : 'session'} needs ${maxSeconds} seconds reserved.`);
   if (s.sessions.some((x) => x.repId === me.id && x.status === 'active' && x.deadlineAt && new Date(x.deadlineAt) > now)) {
     throw new DemoError('session_in_progress', 'Finish or end your current practice first.');

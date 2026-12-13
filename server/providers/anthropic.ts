@@ -1,4 +1,6 @@
-import { utteranceSoFar } from '../../lib/ai/stream-text.ts';
+import { OUTPUT_TOKENS } from '../../lib/ai/policy.ts';
+import { utteranceSoFar, wholeSentences } from '../../lib/ai/stream-text.ts';
+import { LIMITS } from '../../lib/domain/limits.ts';
 /**
  * Anthropic Messages API adapter (server-only), using structured outputs via
  * `output_config.format = { type: 'json_schema', schema }` — the current, non-beta parameter per
@@ -35,8 +37,8 @@ async function callClaude(opts: { apiKey: string; model: string; system: string;
   if (usage.costStatus === 'reconciled' && opts.rateCard) usage.actualCostMinor = opts.rateCard.anthropicCost(opts.model, usage.inputTokens!, usage.outputTokens ?? 0);
   if (!usage.actualCostMinor && usage.costStatus === 'reconciled' && !opts.rateCard) usage.costStatus = 'unknown';
   if (body?.stop_reason === 'refusal') throw new ProviderError('failed', 'anthropic_refusal', 'Model refused', usage);
-  if (body?.stop_reason === 'max_tokens') throw new ProviderError('failed', 'anthropic_max_tokens', 'Output truncated', usage);
   const text = (body?.content ?? []).find((b: any) => b?.type === 'text')?.text;
+  if (body?.stop_reason === 'max_tokens') throw new ProviderError('failed', 'anthropic_max_tokens', 'Output truncated', usage, typeof text === 'string' ? text : undefined);
   if (typeof text !== 'string') throw new ProviderError('failed', 'anthropic_no_text', 'No text block', usage);
   let parsed: unknown;
   try { parsed = JSON.parse(text); } catch { throw new ProviderError('failed', 'anthropic_bad_json', 'Output was not JSON', usage); }
@@ -110,7 +112,7 @@ async function callClaudeStream(opts: Parameters<typeof callClaude>[0] & { onTex
     else usage.costStatus = 'unknown';
   }
   if (stop === 'refusal') throw new ProviderError('failed', 'anthropic_refusal', 'Model refused', usage);
-  if (stop === 'max_tokens') throw new ProviderError('failed', 'anthropic_max_tokens', 'Output truncated', usage);
+  if (stop === 'max_tokens') throw new ProviderError('failed', 'anthropic_max_tokens', 'Output truncated', usage, text);
   let parsed: unknown;
   try { parsed = JSON.parse(text); } catch { throw new ProviderError('failed', 'anthropic_bad_json', 'Output was not JSON', usage); }
   return { parsed, usage };
@@ -134,10 +136,21 @@ export class AnthropicResident implements ResidentModel {
       TRANSCRIPT_UNTRUSTED: transcriptData(input.transcript.slice(-90)),
       TASK: 'Reply as the customer to the latest rep turn.',
     };
-    const req = { apiKey: this.apiKey, model: this.model, system: RESIDENT_SYSTEM_PROMPT, messages: [{ role: 'user' as const, content: JSON.stringify(data) }], schema: RESIDENT_JSON_SCHEMA, maxTokens: 300, timeoutMs: 20_000, rateCard: this.rateCard };
-    const { parsed, usage } = onText
-      ? await callClaudeStream({ ...req, onText: (soFar) => onText(utteranceSoFar(soFar)) })
-      : await callClaude(req);
+    const req = { apiKey: this.apiKey, model: this.model, system: RESIDENT_SYSTEM_PROMPT, messages: [{ role: 'user' as const, content: JSON.stringify(data) }], schema: RESIDENT_JSON_SCHEMA, maxTokens: OUTPUT_TOKENS.resident, timeoutMs: 20_000, rateCard: this.rateCard };
+    let parsed: unknown; let usage: ProviderUsage;
+    try {
+      ({ parsed, usage } = onText
+        ? await callClaudeStream({ ...req, onText: (soFar) => onText(utteranceSoFar(soFar)) })
+        : await callClaude(req));
+    } catch (e) {
+      // A reply cut off by the length limit keeps its complete sentences rather than stopping the practice.
+      const kept = e instanceof ProviderError && e.code === 'anthropic_max_tokens' && e.partial ? wholeSentences(utteranceSoFar(e.partial), LIMITS.residentUtteranceMaxChars) : '';
+      if (!kept) throw e;
+      return { utterance: kept, endConversation: false, reason: null, usage: (e as ProviderError).usage! };
+    }
+    if (parsed && typeof parsed === 'object' && typeof (parsed as any).utterance === 'string' && (parsed as any).utterance.trim().length > LIMITS.residentUtteranceMaxChars) {
+      (parsed as any).utterance = wholeSentences((parsed as any).utterance, LIMITS.residentUtteranceMaxChars);
+    }
     const r = residentResultSchema.safeParse(parsed);
     if (!r.success) throw new ProviderError('failed', 'resident_invalid_output', 'Resident output invalid', usage);
     return { ...r.data, usage };
@@ -159,6 +172,7 @@ export class AnthropicEvaluator implements Evaluator {
       SCENARIO: input.scenario, DRILL: input.drillKey,
       TRANSCRIPT_REVISION: input.transcriptRevision,
       TRANSCRIPT_UNTRUSTED: transcriptData(input.transcript),
+      ...(input.compact && { SHORT_FORM: 'Previous output exceeded the limit. One short sentence per reason, one brief exact excerpt per score, no repeated commentary. Keep every required statement and every material concern.' }),
       OUTPUT_RULES: { schema_version: '1.1', rubric_version: input.rubric.version, transcript_revision: input.transcriptRevision, retry_max_seconds: 60, text_limits: 'reason ≤ 400 chars, quotes ≤ 300 chars, ≤ 4 evidence items each' },
     };
     const messages: { role: 'user' | 'assistant'; content: string }[] = [{ role: 'user', content: JSON.stringify(data) }];
@@ -166,7 +180,7 @@ export class AnthropicEvaluator implements Evaluator {
       messages.push({ role: 'assistant', content: JSON.stringify(input.repair.previousOutput).slice(0, 20_000) });
       messages.push({ role: 'user', content: repairInstruction(input.repair.errors) });
     }
-    const { parsed, usage } = await callClaude({ apiKey: this.apiKey, model: this.model, system: EVALUATOR_SYSTEM_PROMPT, messages, schema: EVALUATION_JSON_SCHEMA, maxTokens: 3000, timeoutMs: 45_000, rateCard: this.rateCard });
+    const { parsed, usage } = await callClaude({ apiKey: this.apiKey, model: this.model, system: EVALUATOR_SYSTEM_PROMPT, messages, schema: EVALUATION_JSON_SCHEMA, maxTokens: OUTPUT_TOKENS.evaluate, timeoutMs: 45_000, rateCard: this.rateCard });
     return { result: parsed, usage };
   }
 }

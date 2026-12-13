@@ -1,3 +1,4 @@
+import { LIMITS } from '../../lib/domain/limits.ts';
 import { validateEvaluation, validationContext } from '../../lib/domain/evaluation-validator.ts';
 import { demoEvaluate } from '../../lib/demo/evaluator.ts';
 import { isGarbled } from '../../lib/demo/patterns.ts';
@@ -27,14 +28,14 @@ export async function runEvaluationJob(sessionId?: string): Promise<EvalOutcome>
   const providers = getProviders();
   if (!providers) return 'none';
   const svc = getDb().service();
-  const job = await svc.rpc<Job | null>('claim_evaluation_job', { session_id: sessionId ?? null, lease_seconds: 90 });
+  const job = await svc.rpc<Job | null>('claim_evaluation_job', { session_id: sessionId ?? null, lease_seconds: LIMITS.evaluationLeaseSeconds });
   if (!job) return 'none';
   const transcript: TranscriptTurn[] = job.transcript.map((t) => ({ id: t.id, speaker: t.speaker, text: t.text, corrected: t.corrected }));
   const ctx = validationContext({ transcript, transcriptRevision: job.transcript_revision, rubricVersion: job.rubric.version, pack: job.campaign, scenarioKey: job.scenario_key });
   const save = (status: 'completed' | 'unavailable', result: unknown, model: string, errors?: string[]) =>
     svc.rpc<{ status: string }>('save_evaluation', {
       session_id: job.session_id, transcript_revision: job.transcript_revision, status, result: status === 'completed' ? result : null,
-      evaluator_kind: providers.evaluator.kind, model, prompt_version: job.rubric.prompt_version ?? EVALUATOR_PROMPT_VERSION, errors: errors ?? null,
+      evaluator_kind: providers.evaluator.kind, model, prompt_version: providers.evaluator.kind === 'anthropic' ? EVALUATOR_PROMPT_VERSION : job.rubric.prompt_version, errors: errors ?? null,
     });
 
   // No usable rep speech → deterministic insufficient-evidence result; no model call, no invented scores.
@@ -54,13 +55,21 @@ export async function runEvaluationJob(sessionId?: string): Promise<EvalOutcome>
   const size = JSON.stringify(input).length;
   const opBase = `eval:${job.session_id}:${job.transcript_revision}:${job.attempt}`;
   try {
-    const first = await metered(providers, { sessionId: job.session_id, operationId: opBase, operation: 'evaluate', model: providers.evaluator.model, sizeHint: size },
-      () => providers.evaluator.evaluate({ ...input, operationId: opBase }));
+    // Only confirmed truncation can start another paid call here. Never replay a timeout.
+    const initial = (operationId: string, compact: boolean) => metered(providers, { sessionId: job.session_id, operationId, operation: 'evaluate', model: providers.evaluator.model, sizeHint: size },
+      () => providers.evaluator.evaluate({ ...input, operationId, compact }));
+    let compact = false;
+    const first = await initial(opBase, false).catch(e => {
+      if (!(e instanceof ProviderError) || e.code !== 'anthropic_max_tokens') throw e;
+      compact = true;
+      return initial(`${opBase}:compact`, true);
+    });
     let v = validateEvaluation(first.result, ctx);
     let model = first.usage.model ?? providers.evaluator.model;
+    if (!v.ok && compact) return (await save('unavailable', null, model, v.errors)).status as EvalOutcome;
     if (!v.ok) {
       const errors = v.errors;
-      const repaired = await metered(providers, { sessionId: job.session_id, operationId: `${opBase}:repair`, operation: 'evaluate', model: providers.evaluator.model, sizeHint: size * 2 },
+      const repaired = await metered(providers, { sessionId: job.session_id, operationId: `${opBase}:repair`, operation: 'evaluate', model: providers.evaluator.model, sizeHint: size + JSON.stringify(first.result).length + JSON.stringify(errors).length },
         () => providers.evaluator.evaluate({ ...input, operationId: `${opBase}:repair`, repair: { previousOutput: first.result, errors } }));
       v = validateEvaluation(repaired.result, ctx);
       model = repaired.usage.model ?? model;
@@ -72,6 +81,9 @@ export async function runEvaluationJob(sessionId?: string): Promise<EvalOutcome>
     const saved = await save('completed', v.result, model);
     return saved.status as EvalOutcome; // DB re-checks evidence and may still mark unavailable
   } catch (e) {
+    if (e instanceof ProviderError && e.code === 'anthropic_max_tokens') {
+      return (await save('unavailable', null, providers.evaluator.model, [e.code])).status as EvalOutcome;
+    }
     const code = e instanceof ProviderError ? e.code : (e as { code?: string })?.code ?? 'evaluation_error';
     await svc.rpc('defer_evaluation_job', { session_id: job.session_id, transcript_revision: job.transcript_revision, error_code: String(code).slice(0, 60) }).catch(() => undefined);
     return 'deferred';

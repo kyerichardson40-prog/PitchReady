@@ -1,4 +1,5 @@
 'use client';
+import { endReasonText } from '../../../lib/domain/end-reasons.ts';
 import { CHANNEL_INFO } from '../../../lib/domain/sales.ts';
 import { useEffect, useState } from 'react';
 import { getDrill } from '../../../lib/content/scenarios.ts';
@@ -156,8 +157,9 @@ export function SessionPage({ id }: { id: string }) {
   return (
     <div className="stack">
       <div className="spread"><h1 style={{ margin: 0 }}>{sessionTitle(session)}</h1><StatusTag s={session} /></div>
-      <p className="small muted">{fmtDate(session.startedAt)} · {session.campaignName} v{session.campaignVersion} · ended: {session.endReason?.replace(/_/g, ' ') ?? '—'}{session.usedSeconds !== null ? ` · ${session.usedSeconds}s used` : ''}</p>
+      <p className="small muted">{fmtDate(session.startedAt)} · {session.campaignName} v{session.campaignVersion} · ended: {endReasonText(session.endReason, true)}{session.usedSeconds !== null ? ` · ${session.usedSeconds}s used` : ''}</p>
       {err && <ErrorBox message={err} />}
+      {session.endReason === 'provider_failure' && <p className="alert info">The customer stopped responding. Feedback covers only your saved replies. No practice time was charged.</p>}
       {running && (
         <div className="card" role="status">
           <h2>{repo.mode === 'demo' ? 'Claude is writing your feedback…' : 'Preparing your feedback…'}</h2>
@@ -185,7 +187,7 @@ export function SessionPage({ id }: { id: string }) {
           <h2>Retry the weakest part</h2>
           <p>{retry.objective}</p>
           <button className="btn primary big" onClick={() => navigate(`/practice/${retry.scenario_key}?drill=${retry.drill_key ?? ''}&parent=${session.id}`)}>
-            Start {retry.max_seconds}-second drill{retry.drill_key ? `: ${getDrill(retry.drill_key)?.title}` : ''}
+            Start 60-second drill{retry.drill_key ? `: ${getDrill(retry.drill_key)?.title}` : ''}
           </button>
         </div>
       )}

@@ -55,7 +55,7 @@ export const evaluationResultSchema = z.object({
 }).strict();
 
 export const residentResultSchema = z.object({
-  utterance: z.string().trim().max(LIMITS.residentUtteranceMaxChars),
+  utterance: z.string().trim().min(1).max(LIMITS.residentUtteranceMaxChars),
   endConversation: z.boolean(),
   reason: z.string().max(120).nullable(),
 }).strict();

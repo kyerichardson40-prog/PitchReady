@@ -11,7 +11,7 @@ export const LIMITS = {
   /** Seconds after the deadline before a still-open session is treated as abandoned by maintenance. */
   abandonGraceSeconds: 120,
   evaluationMaxAttempts: 3,
-  evaluationLeaseSeconds: 90,
+  evaluationLeaseSeconds: 180,
   ttsMaxChars: 2000,
   /** Most AI processing time credited back to the clock for one turn (speech-to-text + reply + voice). */
   pauseCreditMaxSeconds: 90,

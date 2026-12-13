@@ -68,6 +68,22 @@ test('Anthropic evaluator repair sends previous output and validation errors as 
   assert.ok(!JSON.stringify(body.output_config).match(/minimum|maximum|minLength|maxLength/), 'no unsupported schema constraints');
 });
 
+test('Anthropic resident: a reply cut off by the length limit keeps its whole sentences; a long reply is trimmed; nothing usable still fails', async () => {
+  const r = new AnthropicResident('sk-test', 'test-model', card);
+  const call = () => r.reply({ scenario: SCENARIOS[0]!, drillKey: null, campaign: FICTIONAL_CAMPAIGN, transcript, operationId: 'op' });
+  stub(() => new Response(JSON.stringify({ stop_reason: 'max_tokens', content: [{ type: 'text', text: '{"utterance":"Hmm, so which is it really? And would I set that up myself or would' }], usage: { input_tokens: 10, output_tokens: 700 } })));
+  const cut = await call();
+  assert.equal(cut.utterance, 'Hmm, so which is it really?');
+  assert.equal(cut.endConversation, false);
+  assert.equal(JSON.parse(String(last!.init.body)).max_tokens, 700);
+  const long = 'That sounds fine. '.repeat(30) + 'And one more thing';
+  stub(() => new Response(JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ utterance: long, endConversation: false, reason: null }) }], usage: { input_tokens: 1, output_tokens: 1 } })));
+  const trimmed = await call();
+  assert.ok(trimmed.utterance.length <= 400 && trimmed.utterance.endsWith('fine.'));
+  stub(() => new Response(JSON.stringify({ stop_reason: 'max_tokens', content: [{ type: 'text', text: '{"utterance":"Well I suppose that' }], usage: {} })));
+  await assert.rejects(call(), (e: any) => e.code === 'anthropic_max_tokens');
+});
+
 test('Deepgram STT: raw audio body, Token auth, transcript/duration/request_id parsing', async () => {
   stub(() => new Response(JSON.stringify({ metadata: { request_id: 'dg-1', duration: 6 }, results: { channels: [{ alternatives: [{ transcript: ' hello there ' }] }] } })));
   const stt = new DeepgramSTT('dgkey', 'stt-x', card);
