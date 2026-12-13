@@ -1,4 +1,5 @@
 'use client';
+import { CopyInviteLink } from '../components/CopyInviteLink.tsx';
 import { CHANNEL_INFO, SALES_CHANNELS, salesContextOf, type SalesChannel, type SalesContext } from '../../../lib/domain/sales.ts';
 import { SALES_TEMPLATES, getTemplate, type SalesTemplate } from '../../../lib/content/templates.ts';
 import { useEffect, useState } from 'react';
@@ -238,7 +239,6 @@ export function ManagerRepsPage() {
   const [role, setRole] = useState<'rep' | 'manager'>('rep');
   const [link, setLink] = useState<{ link: string; expiresAt: string; emailed?: boolean; email?: string } | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
   if (guard) return guard;
   const r = roster.data;
   const act = async (fn: () => Promise<unknown>) => { setErr(null); try { await fn(); roster.reload(); } catch (e: any) { setErr(e.message); } };
@@ -254,7 +254,7 @@ export function ManagerRepsPage() {
           <div className="card invite-card">
             <h2>Invite someone</h2>
             <p className="small muted">This creates a single-use link. If we can’t email it to them for you, copy it and send it yourself.</p>
-            <form onSubmit={async (e) => { e.preventDefault(); setCopied(false); await act(async () => { const sentTo = email; setLink({ ...(await repo.createInvitation({ email, role })), email: sentTo }); setEmail(''); }); }}>
+            <form onSubmit={async (e) => { e.preventDefault(); await act(async () => { const sentTo = email; setLink({ ...(await repo.createInvitation({ email, role })), email: sentTo }); setEmail(''); }); }}>
               <div className="grid two">
                 <div className="field"><label htmlFor="inv-email">Email</label><input id="inv-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></div>
                 <div className="field"><label htmlFor="inv-role">Role</label><select id="inv-role" value={role} onChange={(e) => setRole(e.target.value as 'rep')}><option value="rep">Rep</option><option value="manager">Manager</option></select></div>
@@ -265,7 +265,7 @@ export function ManagerRepsPage() {
               <div className="alert info" style={{ marginTop: '0.75rem' }}>
                 <p role="status"><strong>{link.emailed ? `Invitation emailed to ${link.email}. Ask them to check their spam or junk folder if it hasn’t arrived.` : 'Not emailed: copy this link and send it to them yourself.'}</strong></p>
                 <p style={{ wordBreak: 'break-all' }}><strong>Invite link</strong> (shown once; expires {fmtDate(link.expiresAt)}):<br /><code>{link.link}</code></p>
-                <button className="btn" onClick={async () => { try { await navigator.clipboard.writeText(link.link); setCopied(true); } catch { setCopied(false); } }}>{copied ? 'Copied' : 'Copy link'}</button>
+                <CopyInviteLink key={link.link} link={link.link} />
               </div>
             )}
           </div>

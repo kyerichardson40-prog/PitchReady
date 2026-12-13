@@ -74,12 +74,15 @@ function PracticeScene() {
   }, [auto]);
   const s = SCRIPTS[i]!;
   return (
-    <div className="lp-scene-wrap">
+    <div className="lp-scene-wrap" data-auto={auto}>
       <div className="lp-scene-tabs" role="group" aria-label="Show an example practice">
         {SCRIPTS.map((x, n) => (
           <button key={x.scene} type="button" className={`lp-tab${n === i ? ' is-active' : ''}${auto ? ' is-auto' : ''}`} aria-pressed={n === i}
             onClick={() => { setI(n); setAuto(false); }}>{x.tab}</button>
         ))}
+        <button type="button" className="lp-tab lp-playback" onClick={() => setAuto(!auto)}>
+          {auto ? 'Pause' : 'Play'}
+        </button>
       </div>
       <figure className={`lp-scene lp-scene-${s.scene}`} aria-labelledby="lp-scene-caption" key={i}>
         <SceneArt kind={s.scene} number={s.number} />

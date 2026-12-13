@@ -1,4 +1,5 @@
 'use client';
+import { CopyInviteLink } from '../components/CopyInviteLink.tsx';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useApp, useAsync } from '../app-context.tsx';
 import { Link, useLocation, useNavigate } from '../router.tsx';
@@ -261,7 +262,7 @@ function CreateTeam({ done }: { done: (id: string | null) => void }) {
         <>
           <p><strong>{result.emailed ? `Invitation emailed to ${f.managerEmail}.` : `Not emailed: send this link to ${f.managerEmail} yourself.`}</strong> It works once and expires in 14 days.</p>
           <p className="owner-link">{result.inviteLink}</p>
-          <button className="btn" onClick={() => void navigator.clipboard?.writeText(result.inviteLink!)}>Copy link</button>
+          {result.inviteLink && <CopyInviteLink link={result.inviteLink} />}
         </>
       )}
       <div className="row mt-sm"><button className="btn primary" onClick={() => done(result.agencyId)}>Open the team</button></div>

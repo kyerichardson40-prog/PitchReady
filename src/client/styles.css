@@ -975,3 +975,14 @@ button.owner-stat:hover { filter: brightness(1.07); }
 
 /* Owner visits (D47) */
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Keep all three turns and the feedback readable when an example is selected. */
+.lp-scene-wrap[data-auto="false"] .lp-scene * { animation-play-state: paused; }
+.lp-scene-wrap[data-auto="false"] :is(.lp-b1, .lp-b2, .lp-b3, .lp-b4) {
+  animation: none;
+  opacity: 1;
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lp-playback { display: none; }
+}

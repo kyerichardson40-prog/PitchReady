@@ -57,3 +57,22 @@ test('contact form checks its fields, and the demo explains it cannot send', asy
   await page.getByRole('alert').filter({ hasText: 'demo can’t send messages' }).waitFor();
   await page.close();
 });
+
+test('a selected example stays readable until playback resumes', async () => {
+  const page = await browser.newPage({ viewport: { width: 375, height: 800 } });
+  try {
+    await page.goto(server.url + '/');
+    const examples = page.getByRole('group', { name: 'Show an example practice' });
+    await examples.getByRole('button', { name: 'Doorstep' }).click();
+    await examples.getByRole('button', { name: 'Play', exact: true }).waitFor();
+    const feedback = page.locator('.lp-feedback');
+    assert.equal(await feedback.evaluate(el => getComputedStyle(el).opacity), '1');
+    assert.equal(await feedback.evaluate(el => getComputedStyle(el).animationName), 'none');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await examples.getByRole('button', { name: 'Play', exact: true }).click();
+    await examples.getByRole('button', { name: 'Pause' }).click();
+    assert.equal(await feedback.evaluate(el => getComputedStyle(el).opacity), '1');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    assert.equal(await examples.locator('.lp-playback').isVisible(), false);
+  } finally { await page.close(); }
+});
