@@ -1,3 +1,4 @@
+import { clearStop } from '../ai/quality.ts';
 import type { DrillKey, ScenarioKey } from './types.ts';
 import type { TranscriptTurn } from './transcript.ts';
 
@@ -22,7 +23,8 @@ export function residentDirective(opts: {
   maxRepTurns: number;
 }): ResidentDirective {
   const repCount = opts.transcript.filter((t) => t.speaker === 'rep').length;
-  if (isBoundaryScenario(opts.scenarioKey, opts.drillKey) && repCount >= 1) return { kind: 'end', reason: 'boundary_final' };
+  const lastCustomer = opts.transcript.filter(t => t.speaker === 'resident').at(-1);
+  if ((isBoundaryScenario(opts.scenarioKey, opts.drillKey) || clearStop(lastCustomer?.text ?? '')) && repCount >= 1) return { kind: 'end', reason: 'boundary_final' };
   if (repCount >= opts.maxRepTurns) return { kind: 'end', reason: 'turn_limit' };
   return { kind: 'call_resident' };
 }

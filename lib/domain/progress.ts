@@ -25,7 +25,8 @@ const round1 = (n: number) => Math.round(n * 10) / 10;
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
 function latestResult(s: PracticeSession) {
-  return [...s.evaluations].filter((e) => e.status === 'completed' && e.result)
+  if (s.evaluationStatus !== 'completed') return null;
+  return [...s.evaluations].filter((e) => e.status === 'completed' && e.transcriptRevision === s.transcriptRevision && e.result)
     .sort((a, b) => b.transcriptRevision - a.transcriptRevision || b.createdAt.localeCompare(a.createdAt))[0]?.result ?? null;
 }
 
@@ -67,4 +68,27 @@ export function computeProgress(all: PracticeSession[], now = new Date(), title:
     skills: DIMENSION_KEYS.map((key) => ({ key, average: skillMean(last, key), previous: before.length >= 2 ? skillMean(before, key) : null })),
     recent: scored.slice(-12).map((x) => ({ id: x.s.id, score: x.score })),
   };
+}
+
+export const coachingCue: Record<DimensionKey,string> = {
+  introduction: 'Introduce yourself, explain why you’re there and ask permission to continue.',
+  accuracy: 'Explain the commitment in one sentence using the approved campaign facts.',
+  listening: 'Reflect the customer’s actual concern before answering it.',
+  next_step: 'If they’re interested, offer one clear next step and ask for agreement.',
+  respect: 'Practise thanking the customer and leaving immediately after a firm no.',
+};
+
+export function nextFocus(sessions: PracticeSession[]) {
+  const scored = sessions.filter(s => s.status === 'ended' && sessionScore(s) !== null)
+    .sort((a,b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? ''));
+  const latest = scored[0];
+  if (!latest) return null;
+  const sample = scored.filter(s => s.campaignName === latest.campaignName && s.campaignVersion === latest.campaignVersion &&
+    s.rubricVersion === latest.rubricVersion && s.mode === latest.mode).slice(0,5);
+  const ranked = DIMENSION_KEYS.map(key => {
+    const values = sample.flatMap(s => latestResult(s)?.dimensions.filter(d => d.key === key && d.score !== null).map(d => d.score!) ?? []);
+    return { key, score: values.length >= 2 ? mean(values)! : Infinity };
+  }).sort((a,b) => a.score-b.score);
+  const first = ranked[0];
+  return first && first.score < 4 ? coachingCue[first.key] : null;
 }

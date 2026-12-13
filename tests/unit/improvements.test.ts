@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeProgress, sessionScore } from '../../lib/domain/progress.ts';
+import { nextFocus, computeProgress, sessionScore } from '../../lib/domain/progress.ts';
 import { computeTrend } from '../../lib/domain/metrics.ts';
 import { SilenceDetector } from '../../src/client/voice/recorder.ts';
 import { invitationEmail, managerEmail, sendEmail } from '../../server/services/notify.ts';
@@ -9,7 +9,7 @@ import { isRecoverySession } from '../../server/auth.ts';
 const NOW = new Date(2026, 10, 9, 18, 0, 0);
 const daysAgo = (d: number, h = 12) => new Date(2026, 10, 9 - d, h, 0, 0).toISOString();
 const sess = (id: string, endedAt: string, scores: (number | null)[] | null): any => ({
-  id, status: 'ended', endedAt, scenarioKey: 'busy', scenarioTitle: `Scenario ${id}`, turns: [], corrections: [],
+  id, transcriptRevision: 1, evaluationStatus: 'completed', status: 'ended', endedAt, scenarioKey: 'busy', scenarioTitle: `Scenario ${id}`, turns: [], corrections: [],
   evaluations: scores ? [{ id: `e${id}`, transcriptRevision: 1, status: 'completed', createdAt: endedAt,
     result: { dimensions: ['introduction', 'accuracy', 'listening', 'next_step', 'respect'].map((key, i) => ({ key, score: scores[i] ?? null })) } }] : [],
 });
@@ -112,4 +112,13 @@ test('password reset: only a recent recovery sign-in may skip the current passwo
   assert.equal(isRecoverySession(token([{ method: 'recovery', timestamp: now / 1000 - 3600 }]), now), false);
   assert.equal(isRecoverySession(token([{ method: 'password', timestamp: now / 1000 - 60 }]), now), false);
   assert.equal(isRecoverySession('not-a-token', now), false);
+});
+
+test('coaching requires repeated observations on matching versions and excludes pending corrections', () => {
+  const a = sess('a', daysAgo(0), [5, 2, null, 5, 5]);
+  const b = sess('b', daysAgo(1), [5, 1, null, 5, 5]);
+  assert.match(nextFocus([b,a])!, /campaign facts/);
+  assert.equal(nextFocus([a,{ ...b, campaignVersion: 9 }]),null);
+  assert.equal(nextFocus([a,{ ...b, evaluationStatus:'pending' }]),null);
+  assert.equal(sessionScore({...a, transcriptRevision: 2}),null);
 });

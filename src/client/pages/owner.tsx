@@ -32,7 +32,7 @@ interface Overview {
 interface Message { id: string; name: string; email: string; company: string | null; teamSize: string | null; salesType: string | null; message: string; status: string; createdAt: string }
 interface Activity { at: string; action: string; actor: string; team: string | null; targetType: string | null; metadata: Record<string, unknown> }
 
-const TABS = [['overview', 'Overview'], ['visits', 'Visits'], ['teams', 'Teams'], ['users', 'Users'], ['answers', 'Answers'], ['features', 'Features'], ['messages', 'Messages'], ['activity', 'Activity']] as const;
+const TABS = [['overview', 'Overview'], ['visits', 'Visits'], ['quality', 'AI quality'], ['teams', 'Teams'], ['users', 'Users'], ['answers', 'Answers'], ['features', 'Features'], ['messages', 'Messages'], ['activity', 'Activity']] as const;
 type Tab = (typeof TABS)[number][0];
 
 const mins = (s: number) => `${Math.round(s / 60).toLocaleString('en-GB')} min`;
@@ -87,6 +87,7 @@ export function OwnerPage() {
         {TABS.map(([k, l]) => <Link key={k} to={`/owner?tab=${k}`} current={tab === k}>{l}</Link>)}
       </nav>
       {tab === 'overview' && <OverviewTab go={go} />}
+      {tab === 'quality' && <QualityTab />}
       {tab === 'visits' && <VisitsTab />}
       {tab === 'teams' && (teamId ? <TeamDetailView id={teamId} back={() => go('teams')} /> : <TeamsTab open={(id) => go('teams', { team: id })} />)}
       {tab === 'users' && <UsersTab openTeam={(id) => go('teams', { team: id })} />}
@@ -708,4 +709,29 @@ function ActivityTab() {
       )}
     </>
   );
+}
+
+interface Quality {
+  reports: number; unavailable: number;
+  stats: {stage:string; model:string; version:string|null; calls:number; successes:number; failures:number; truncated:number; retries:number; flagged:number; p95:number|null}[];
+  costs: {name:string; currency:string; sessions:number; known:number|null; missing:number}[];
+}
+
+function QualityTab() {
+  const q = useAsync(() => ownerApi.view<Quality>('quality'), []);
+  if (q.error) return <ErrorBox message={q.error} onRetry={q.reload} />;
+  const data = q.data;
+  if (!data) return <Loading />;
+  return <section className="card">
+    <h2>AI quality · last 30 days</h2>
+    <p>{data.reports} feedback disputes · {data.unavailable} sessions with unavailable feedback</p>
+    {data.stats.some(s => s.failures || s.truncated || s.flagged) && <p className="alert warn">Check failed calls, shortened replies and flagged speech or scores below.</p>}
+    {!data.stats.length ? <Empty>No provider calls yet.</Empty> : <div style={{overflowX:'auto'}}>
+      <table><thead><tr>{['Stage and model','Successful / calls','Failed or uncertain','95th percentile','Truncated','Retries','Flagged'].map(h => <th key={h}>{h}</th>)}</tr></thead>
+      <tbody>{data.stats.map((s,i) => <tr key={i}><td>{s.stage}<br/>{s.model} {s.version}</td><td>{s.successes} / {s.calls}</td><td>{s.failures}</td><td>{s.p95 == null ? '—' : s.p95+'s'}</td><td>{s.truncated}</td><td>{s.retries}</td><td>{s.flagged}</td></tr>)}</tbody></table>
+    </div>}
+    <p className="small muted">Timing covers successful calls. Truncations include recovered replies. Retries count repairs and compact scoring attempts.</p>
+    <h3>Team spend in currency minor units</h3>
+    {data.costs.map((c,i) => <p key={i}><strong>{c.name}</strong> · {c.currency} {c.known ?? '—'} recorded across {c.sessions} sessions · {c.missing ? c.missing+' calls without final cost' : c.sessions && c.known != null ? (c.known/c.sessions).toFixed(2)+' per session' : '—'}</p>)}
+  </section>;
 }

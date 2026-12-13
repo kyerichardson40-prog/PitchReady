@@ -2,6 +2,7 @@ import type { CampaignPack, DrillKey, EvaluationResult, RubricVersion, Scenario,
 import type { TranscriptTurn } from '../../lib/domain/transcript.ts';
 
 export interface ProviderUsage {
+  reviewRequired?: boolean; recovered?: boolean;
   provider: 'anthropic' | 'deepgram' | 'mock';
   model: string | null;
   requestId: string | null;
@@ -26,6 +27,7 @@ export class ProviderError extends Error {
 }
 
 export interface ResidentContext {
+  sessionId?: string;
   scenario: Pick<Scenario, 'key' | 'persona' | 'opener' | 'objection' | 'goal' | 'allowedEnding' | 'behaviour'>;
   drillKey: DrillKey | null;
   campaign: CampaignPack;
@@ -63,6 +65,7 @@ export interface TextToSpeech {
   speak(input: { text: string; operationId: string }): Promise<{ audio: Uint8Array; mimeType: string; usage: ProviderUsage }>;
 }
 export interface Evaluator {
+  verify?(input: EvaluationContext, candidate: unknown): Promise<{ accepted: boolean; usage: ProviderUsage }>;
   readonly model: string;
   readonly kind: 'mock' | 'anthropic';
   evaluate(input: EvaluationContext): Promise<{ result: unknown; usage: ProviderUsage }>;

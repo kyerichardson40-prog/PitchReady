@@ -167,3 +167,9 @@ test('retry without a named drill reserves just one minute', async () => {
   assert.equal(retry.maxRepTurns, 5);
   assert.equal(await one(`select reserved_seconds from public.usage_periods where id=(select usage_period_id from public.sessions where id='${retry.id}')`), '60');
 });
+
+test('quality aggregates are restricted to the service role', async () => {
+  const q = await svc().rpc<{stats: unknown[]}>('owner_ai_quality', {});
+  assert.ok(Array.isArray(q.stats));
+  assert.equal(await one("select has_function_privilege('authenticated','app_api.owner_ai_quality(jsonb)','EXECUTE')"), 'f');
+});

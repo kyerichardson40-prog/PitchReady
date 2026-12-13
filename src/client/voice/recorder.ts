@@ -40,6 +40,8 @@ export const HANDS_FREE_RECORDING_TEXT = 'Listening… it sends when you stop ta
  * opens and the level then drops. Loudness alone cannot reliably tell speech from other sounds.
  */
 export class SilenceDetector {
+  private quietMs: number;
+  constructor(fast = false) { this.quietMs = fast ? 950 : SilenceDetector.QUIET_MS; }
   private startedAt: number | null = null;
   private last: number | null = null;
   private floor: number | null = null;
@@ -76,7 +78,7 @@ export class SilenceDetector {
       return false;
     }
     this.quietSince ??= now;
-    this.sent = now - this.quietSince >= SilenceDetector.QUIET_MS;
+    this.sent = now - this.quietSince >= this.quietMs;
     return this.sent;
   }
 }
@@ -92,6 +94,7 @@ export class TurnRecorder {
   onAutoStop: (() => void) | null = null;
   /** Hands-free: stop by itself when the speaker goes quiet. */
   autoStopOnSilence = false;
+  fastReplies = false;
   private audioCtx: AudioContext | null = null;
   private meter: ReturnType<typeof setInterval> | null = null;
   private meterSource: MediaStreamAudioSourceNode | null = null;
@@ -113,7 +116,7 @@ export class TurnRecorder {
       analyser.fftSize = 1024;
       src.connect(analyser);
       const buf = new Float32Array(analyser.fftSize);
-      const det = new SilenceDetector();
+      const det = new SilenceDetector(this.fastReplies);
       this.detector = det;
       this.meter = setInterval(() => {
         analyser.getFloatTimeDomainData(buf);

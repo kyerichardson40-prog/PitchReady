@@ -129,6 +129,7 @@ export async function submitTurn(user: AuthUser, sessionId: string, input:
     try {
       const out = await metered(p, { sessionId, operationId: `stt:${sessionId}:${input.idempotencyKey}`, operation: 'stt', model: p.stt.model, sizeHint: Math.ceil((input.durationMs ?? LIMITS.recordingMaxSeconds * 1000) / 1000) },
         () => p.stt!.transcribe({ audio: input.audio, mimeType: mime, operationId: input.idempotencyKey }));
+      if (out.usage.reviewRequired) throw new ApiError(422, 'uncertain_speech', 'We couldn’t hear that reliably. Nothing was added. Please repeat or type your reply.');
       text = out.text.slice(0, LIMITS.typedTurnMaxChars);
     } catch (e) {
       await svc.rpc('release_turn', { session_id: sessionId, request_id: input.idempotencyKey }).catch(() => undefined);
@@ -177,7 +178,7 @@ async function continueResident(p: Providers, user: AuthUser, session: PracticeS
   const voice = events ? new SentenceVoice(p, session.id, requestId, notices, events) : null;
   try {
     const opId = `resident:${session.id}:${requestId}`;
-    const ctxIn = { scenario, drillKey: session.drillKey, campaign, transcript, repliesLeft: limitsOfSession(session).maxRepTurns - transcript.filter((t) => t.speaker === 'rep').length, operationId: opId };
+    const ctxIn = { sessionId: session.id, scenario, drillKey: session.drillKey, campaign, transcript, repliesLeft: limitsOfSession(session).maxRepTurns - transcript.filter((t) => t.speaker === 'rep').length, operationId: opId };
     reply = await metered(p, { sessionId: session.id, operationId: opId, operation: 'resident', model: p.resident.model, sizeHint: JSON.stringify(ctxIn).length },
       () => (voice && p.resident.replyStream ? p.resident.replyStream(ctxIn, (soFar) => voice.feed(soFar)) : p.resident.reply(ctxIn)));
   } catch (e) {

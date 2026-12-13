@@ -58,7 +58,7 @@ export function validateEvaluation(raw: unknown, ctx: ValidationContext): Valida
     ev.forEach((e, i) => {
       const t = turns.get(e.turn_id);
       if (!t) { errors.push(`${path}[${i}]: turn ${e.turn_id} does not exist`); return; }
-      if (!e.quote.trim() || !t.text.includes(e.quote)) errors.push(`${path}[${i}]: quote is not an exact excerpt of ${e.turn_id}`);
+      if (!/[\p{L}\p{N}]/u.test(stripSpeechNoise(e.quote)) || !t.text.includes(e.quote)) errors.push(`${path}[${i}]: quote is not an exact excerpt of ${e.turn_id}`);
     });
   };
 

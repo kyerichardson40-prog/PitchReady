@@ -56,6 +56,7 @@ export function PracticeSessionPage({ scenarioId }: { scenarioId: string }) {
 
   // Hands-free: listen again after the customer speaks, and send when the rep stops talking.
   const [handsFree, setHandsFreeState] = useState(() => { try { return localStorage.getItem('pr-handsfree') !== '0'; } catch { return true; } });
+  const [fastReplies, setFastReplies] = useState(false);
   const handsFreeRef = useRef(handsFree);
   const setHandsFree = (on: boolean) => { handsFreeRef.current = on; setHandsFreeState(on); try { localStorage.setItem('pr-handsfree', on ? '1' : '0'); } catch { /* private mode */ } };
   const startListening = useRef<() => void>(() => {});
@@ -196,6 +197,7 @@ export function PracticeSessionPage({ scenarioId }: { scenarioId: string }) {
 
   const handleError = useCallback(async (e: unknown) => {
     const err = e instanceof RepoError ? e : new RepoError('unknown', 'Something went wrong.');
+    if (['uncertain_speech', 'no_speech', 'transcription_failed'].includes(err.code)) pendingKey.current = null;
     if (err.code === 'stale_sequence' && session) {
       const fresh = await repo.getSession(session.id).catch(() => null);
       if (fresh) setSession(fresh.session);
@@ -245,6 +247,7 @@ export function PracticeSessionPage({ scenarioId }: { scenarioId: string }) {
 
   const beginRecording = () => {
     if (!recorder.current) return;
+    recorder.current.fastReplies = fastReplies;
     recorder.current.autoStopOnSilence = handsFreeRef.current;
     recorder.current.onAutoStop = () => { void toggleRecordStop(true); };
     try { recorder.current.start(); setMic('recording'); } catch { setMic('failed'); }
@@ -394,7 +397,8 @@ export function PracticeSessionPage({ scenarioId }: { scenarioId: string }) {
             {mic === 'resident_speaking' && <button type="button" className="btn" onClick={skipCustomer}>Skip to my reply</button>}
             <p className="hint" role="status" aria-live="polite">{mic === 'recording' && handsFree ? HANDS_FREE_RECORDING_TEXT : MIC_STATE_TEXT[mic]}</p>
             {mic !== 'permission_denied' && mic !== 'unsupported' && (
-              <label className="check small"><input type="checkbox" checked={handsFree} onChange={(e) => setHandsFree(e.target.checked)} /><span>Hands-free: listen after the {customer.label} speaks, and send when I stop talking</span></label>
+              <><label className="check small"><input type="checkbox" checked={handsFree} onChange={(e) => setHandsFree(e.target.checked)} /><span>Hands-free: listen after the {customer.label} speaks, and send when I stop talking</span></label>
+              {handsFree && <label className="check small"><input type="checkbox" checked={fastReplies} disabled={mic === 'recording'} onChange={e => setFastReplies(e.target.checked)} /><span>Quicker replies · send after about a second of silence</span></label>}</>
             )}
           </div>
         )}

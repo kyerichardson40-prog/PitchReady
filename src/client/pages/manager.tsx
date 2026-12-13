@@ -1,4 +1,5 @@
 'use client';
+import { coachingCue } from '../../../lib/domain/progress.ts';
 import { CopyInviteLink } from '../components/CopyInviteLink.tsx';
 import { CHANNEL_INFO, SALES_CHANNELS, salesContextOf, type SalesChannel, type SalesContext } from '../../../lib/domain/sales.ts';
 import { SALES_TEMPLATES, getTemplate, type SalesTemplate } from '../../../lib/content/templates.ts';
@@ -128,7 +129,7 @@ export function ManagerOverviewPage() {
               </li>
               {best && <li className="ok">The team is strongest at <strong>{label(best.key).toLowerCase()}</strong> (average {best.mean!.toFixed(1)} out of 5).</li>}
               {weakest && weakest.mean! < (best?.mean ?? 5) && <li className={weakest.mean! < 3 ? 'warn' : 'neutral'}>The area to work on is <strong>{label(weakest.key).toLowerCase()}</strong> (average {weakest.mean!.toFixed(1)} out of 5).{' '}
-                <Link to="/manager/scenarios">Choose scenarios</Link> that practise it.</li>}
+                {coachingCue[weakest.key as keyof typeof coachingCue]}{' '}<Link to="/manager/scenarios">Choose scenarios</Link> that practise it.</li>}
               {!best && o.activeReps > 0 && <li className="neutral">Scores appear once your team has done at least {MIN_SAMPLE} sessions.</li>}
               <li className={leftPct < 20 ? 'warn' : 'neutral'}>
                 {Math.floor(Math.max(0, o.remainingSeconds) / 60).toLocaleString('en-GB')} minutes of practice time left{periodEnd ? <> until {new Date(periodEnd).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}</> : null}.{leftPct < 20 && ' Running low: practice stops when it runs out.'}

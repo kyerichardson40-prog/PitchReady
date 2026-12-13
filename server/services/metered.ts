@@ -1,3 +1,4 @@
+import { EVALUATOR_PROMPT_VERSION, RESIDENT_PROMPT_VERSION } from '../../lib/ai/prompts.ts';
 import { getDb } from '../db.ts';
 import { ApiError } from '../http.ts';
 import type { Providers } from '../providers/index.ts';
@@ -13,7 +14,7 @@ export async function metered<T extends { usage: ProviderUsage }>(
   call: () => Promise<T>,
 ): Promise<T> {
   const svc = getDb().service();
-  const estimate = p.rateCard ? p.rateCard.estimate(op.operation, op.model, op.sizeHint) : 0;
+  const estimate = p.rateCard ? p.rateCard.estimate(op.operation, op.model, op.sizeHint, op.operationId.endsWith(':verify')) : 0;
   const began = await svc.rpc<{ existing: boolean; state: string }>('begin_provider_attempt', {
     session_id: op.sessionId, operation_id: op.operationId, operation: op.operation, provider: p.kind === 'mock' ? 'mock' : op.operation === 'stt' || op.operation === 'tts' ? 'deepgram' : 'anthropic',
     model: op.model, turn_label: op.turnLabel ?? null, estimated_cost_minor: estimate, currency: p.budget.currency,
@@ -28,7 +29,9 @@ export async function metered<T extends { usage: ProviderUsage }>(
     const out = await call();
     await svc.rpc('finish_provider_attempt', {
       operation_id: op.operationId, state: 'succeeded', provider_request_id: out.usage.requestId,
-      units: { input_tokens: out.usage.inputTokens, output_tokens: out.usage.outputTokens, audio_seconds: out.usage.audioSeconds, characters: out.usage.characters },
+      units: { review_required: out.usage.reviewRequired, recovered: out.usage.recovered,
+        prompt_version: op.operation === 'resident' ? RESIDENT_PROMPT_VERSION : op.operationId.endsWith(':verify') ? 'verify-v1' : op.operation === 'evaluate' ? EVALUATOR_PROMPT_VERSION : undefined,
+        input_tokens: out.usage.inputTokens, output_tokens: out.usage.outputTokens, audio_seconds: out.usage.audioSeconds, characters: out.usage.characters },
       actual_cost_minor: out.usage.actualCostMinor, cost_status: out.usage.costStatus === 'reconciled' && out.usage.actualCostMinor !== null ? 'reconciled' : 'unknown',
     });
     return out;

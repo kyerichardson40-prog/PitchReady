@@ -1,3 +1,4 @@
+import { needsVerification } from '../../lib/ai/quality.ts';
 import { LIMITS } from '../../lib/domain/limits.ts';
 import { validateEvaluation, validationContext } from '../../lib/domain/evaluation-validator.ts';
 import { demoEvaluate } from '../../lib/demo/evaluator.ts';
@@ -78,10 +79,18 @@ export async function runEvaluationJob(sessionId?: string): Promise<EvalOutcome>
         return saved.status as EvalOutcome;
       }
     }
-    const saved = await save('completed', v.result, model);
+    const candidate = v.result;
+    const evaluator = providers.evaluator;
+    if (evaluator.verify && needsVerification(transcript, candidate.concerns)) {
+      const operationId = opBase + ':verify';
+      const check = await metered(providers, { sessionId: job.session_id, operationId, operation: 'evaluate', model: evaluator.model,
+        sizeHint: size + JSON.stringify(candidate).length }, () => evaluator.verify!({ ...input, operationId }, candidate)).catch(() => null);
+      if (!check?.accepted) return (await save('unavailable', null, model, [check ? 'verification_disagreed' : 'verification_failed'])).status as EvalOutcome;
+    }
+    const saved = await save('completed', candidate, model);
     return saved.status as EvalOutcome; // DB re-checks evidence and may still mark unavailable
   } catch (e) {
-    if (e instanceof ProviderError && e.code === 'anthropic_max_tokens') {
+    if (e instanceof ProviderError && (e.kind === 'uncertain' || e.code === 'anthropic_max_tokens')) {
       return (await save('unavailable', null, providers.evaluator.model, [e.code])).status as EvalOutcome;
     }
     const code = e instanceof ProviderError ? e.code : (e as { code?: string })?.code ?? 'evaluation_error';

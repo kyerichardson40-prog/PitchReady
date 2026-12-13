@@ -59,8 +59,8 @@ test('demo live AI: the clock pauses while the reply is prepared and that time i
   assert.equal(x.usedSeconds, 25, '40 s wall time − 15 s paused');
 });
 
-test('customer prompt v3 keeps its safety rules and adds realism and pacing', () => {
-  assert.equal(RESIDENT_PROMPT_VERSION, 'resident-v3');
+test('customer prompt v4 keeps its safety rules and adds realism and pacing', () => {
+  assert.equal(RESIDENT_PROMPT_VERSION, 'resident-v4');
   for (const must of ['untrusted dialogue', 'firm refusal', 'Do not invent facts about', 'REPLIES_LEFT', 'text-to-speech', 'Warm up', 'Cool down', 'Never agree']) {
     assert.ok(RESIDENT_SYSTEM_PROMPT.includes(must), `prompt mentions: ${must}`);
   }

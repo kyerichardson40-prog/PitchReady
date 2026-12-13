@@ -4,7 +4,7 @@ import { CHANNEL_INFO } from '../../../lib/domain/sales.ts';
 import { useEffect, useState } from 'react';
 import { getDrill } from '../../../lib/content/scenarios.ts';
 import type { FeedbackReport, PracticeSession } from '../../../lib/domain/types.ts';
-import { computeProgress, sessionScore } from '../../../lib/domain/progress.ts';
+import { nextFocus, computeProgress, sessionScore } from '../../../lib/domain/progress.ts';
 import { DEMO_RUBRIC } from '../../../lib/content/rubric.ts';
 import { auth } from '../repo/api-repo.ts';
 import { suggestedScenarios } from '../../../lib/content/onboarding.ts';
@@ -310,12 +310,14 @@ const SKILL_LABEL: Record<string, string> = Object.fromEntries(DEMO_RUBRIC.dimen
 /** The rep's own progress: recent average and trend, streak, best session and skills. */
 export function ProgressCard({ sessions }: { sessions: PracticeSession[] }) {
   const p = computeProgress(sessions, new Date(), sessionTitle);
+  const focus = nextFocus(sessions);
   if (p.scored === 0) return null;
   const change = p.average !== null && p.previousAverage !== null ? Math.round((p.average - p.previousAverage) * 10) / 10 : null;
   const W = 14, H = 44;
   return (
     <section className="card progress-card" aria-labelledby="progress-title">
       <h2 id="progress-title">Your progress</h2>
+      {focus && <p><strong>Next practice</strong> · {focus}</p>}
       <div className="progress-stats">
         <div className="progress-stat"><span className="progress-num">{p.average?.toFixed(1)}<small> / 5</small></span><span className="small muted">Average, last {Math.min(5, p.scored)} session{p.scored === 1 ? '' : 's'}</span>
           {change !== null && <span className={`tag ${change > 0 ? 'teal' : ''}`}>{change > 0 ? `Up ${change.toFixed(1)}` : change < 0 ? `Down ${Math.abs(change).toFixed(1)}` : 'Level'} on the 5 before</span>}</div>
