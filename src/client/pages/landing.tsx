@@ -1,6 +1,7 @@
 'use client';
+import { QuickPractice } from '../components/QuickPractice.tsx';
 /**
- * Landing page. One orchestrated moment: a short practice conversation plays out next to an
+ * Landing page. One orchestrated moment: a short practice conversation appears next to an
  * illustration of its setting (phone call, meeting, shop, doorstep), ending in the evidence-quoting
  * feedback PitchReady gives. Each loop shows the next setting; the buttons above pick one. No inline styles (production CSP); all motion is CSS and
  * stops under prefers-reduced-motion (the first conversation is then shown still).
@@ -74,20 +75,27 @@ function PracticeScene() {
   }, [auto]);
   const s = SCRIPTS[i]!;
   return (
-    <div className="lp-scene-wrap">
+    <div className="lp-scene-wrap" data-auto={auto}>
+      <div className="scene-index"><span>Practice notes</span><span>0{i + 1} / 0{SCRIPTS.length}</span></div>
       <div className="lp-scene-tabs" role="group" aria-label="Show an example practice">
         {SCRIPTS.map((x, n) => (
           <button key={x.scene} type="button" className={`lp-tab${n === i ? ' is-active' : ''}${auto ? ' is-auto' : ''}`} aria-pressed={n === i}
             onClick={() => { setI(n); setAuto(false); }}>{x.tab}</button>
         ))}
+        <button type="button" className="lp-tab lp-playback" onClick={() => setAuto(!auto)}>
+          {auto ? 'Pause' : 'Play'}
+        </button>
       </div>
       <figure className={`lp-scene lp-scene-${s.scene}`} aria-labelledby="lp-scene-caption" key={i}>
-        <SceneArt kind={s.scene} number={s.number} />
+        <div className="scene-illustration">
+          <SceneArt kind={s.scene} number={s.number} />
+          <span>{s.setting}</span>
+        </div>
         <div className="lp-thread">
-          <p className="lp-bubble lp-rep lp-b1"><span className="lp-who">You</span>{s.rep1}</p>
-          <p className="lp-bubble lp-resident lp-b2"><span className="lp-who">{s.who}</span>{s.them}</p>
-          <p className="lp-bubble lp-rep lp-b3"><span className="lp-who">You</span>{s.rep2}</p>
-          <div className="lp-feedback lp-b4">
+          <p className="lp-bubble lp-rep"><span className="lp-who">You</span>{s.rep1}</p>
+          <p className="lp-bubble lp-resident"><span className="lp-who">{s.who}</span>{s.them}</p>
+          <p className="lp-bubble lp-rep"><span className="lp-who">You</span>{s.rep2}</p>
+          <div className="lp-feedback">
             <p className="lp-feedback-title">Your feedback</p>
             {s.checks.map(([label, quote]) => (
               <p className="lp-check" key={label}><span className="lp-tick">✓</span><span>{label}<q>{quote}</q></span></p>
@@ -165,9 +173,19 @@ export function HomePage() {
     <div className="lp">
       <section className="lp-hero" aria-labelledby="lp-title">
         <div className="lp-hero-copy">
-          <h1 id="lp-title" className="lp-title">Practise the pitch before the real one.</h1>
-          <p className="lp-lede">PitchReady plays your customer: on the doorstep, on the phone, on the shop floor or across a meeting table. Your team practises in a few minutes and gets feedback that quotes their exact words.</p>
+          <p className="field-label">
+            <svg width="50" height="28" viewBox="0 0 50 28" aria-hidden="true">
+              <path fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" d="M2 12v4m6-8v12m6-17v22m6-15v8m6-12v16m6-20v24m6-17v10m6-7v4" />
+            </svg>
+            Sales practice for teams
+          </p>
+          <h1 id="lp-title" className="lp-title">Practise the <span className="ink-mark">pitch
+            <svg viewBox="0 0 210 22" preserveAspectRatio="none" aria-hidden="true">
+              <path fill="currentColor" d="M1 14Q90 -3 204 6L209 11Q105 5 13 20L0 18ZM66 16Q148 7 195 13L193 16Q149 12 66 19Z" />
+            </svg></span> before the real one.</h1>
+          <p className="lp-lede">Your reps practise with an AI customer who can push back, ask questions or say no. Afterwards, they see which words worked and get another go at the tricky bit.</p>
           {primaryCtas}
+          {!user && <QuickPractice />}
           {demo && !user && <p className="lp-fine">A demo with fictional people and a fictional campaign. Everything stays in this browser.</p>}
         </div>
         <PracticeScene />

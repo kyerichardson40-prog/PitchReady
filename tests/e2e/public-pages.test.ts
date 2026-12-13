@@ -57,3 +57,38 @@ test('contact form checks its fields, and the demo explains it cannot send', asy
   await page.getByRole('alert').filter({ hasText: 'demo can’t send messages' }).waitFor();
   await page.close();
 });
+
+test('a selected example stays readable until playback resumes', async () => {
+  const page = await browser.newPage({ viewport: { width: 375, height: 800 } });
+  try {
+    await page.goto(server.url + '/');
+    const examples = page.getByRole('group', { name: 'Show an example practice' });
+    await examples.getByRole('button', { name: 'Doorstep' }).click();
+    await examples.getByRole('button', { name: 'Play', exact: true }).waitFor();
+    const feedback = page.locator('.lp-feedback');
+    assert.equal(await feedback.evaluate(el => getComputedStyle(el).opacity), '1');
+    assert.equal(await feedback.evaluate(el => getComputedStyle(el).animationName), 'none');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await examples.getByRole('button', { name: 'Play', exact: true }).click();
+    await examples.getByRole('button', { name: 'Pause' }).click();
+    assert.equal(await feedback.evaluate(el => getComputedStyle(el).opacity), '1');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    assert.equal(await examples.locator('.lp-playback').isVisible(), false);
+  } finally { await page.close(); }
+});
+
+test('a visitor can practise both doorstep examples and retry without registering', async () => {
+  const page = await browser.newPage({ viewport: { width: 320, height: 700 } });
+  try {
+    await page.goto(server.url + '/');
+    await page.getByText('Try a doorstep conversation').click();
+    await page.getByRole('button', { name: /I’m Sam from/ }).click();
+    await page.getByText(/gave them a genuine choice/).waitFor();
+    await page.getByRole('button', { name: 'Next doorstep' }).click();
+    await page.getByRole('button', { name: /Can I just ask why/ }).click();
+    await page.getByText(/without asking them to justify/).waitFor();
+    await page.getByRole('button', { name: 'Practise again' }).click();
+    await page.getByText(/At the door · 1 of 2/).waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  } finally { await page.close(); }
+});
