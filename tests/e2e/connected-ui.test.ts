@@ -42,6 +42,17 @@ test('signed-out visitor is sent to sign-in', async () => {
 
 test('rep: spoken turn via fake microphone → mock transcription → resident reply → typed turn → mock feedback', async () => {
   const { page, ctx, errors } = await as(f.A.rep1);
+  await page.addInitScript(() => {
+    class FakeLocal {
+      static async available() { return 'available'; }
+      get processLocally() { return true; }
+      set processLocally(value: boolean) { if (!value) throw Error('Unexpected cloud request'); }
+      onresult?: (event: unknown) => void;
+      start() { this.onresult?.({results:[[{transcript:'Temporary caption'}]]}); }
+      abort() {}
+    }
+    Object.defineProperty(window, 'SpeechRecognition', {value:FakeLocal, configurable:true});
+  });
   await ctx.grantPermissions(['microphone'], { origin: srv.url });
   await page.goto(srv.url + '/practice');
   await page.getByText('Neighbourhood Meal Project — fictional demo').waitFor();
@@ -57,12 +68,16 @@ test('rep: spoken turn via fake microphone → mock transcription → resident r
   await page.getByText("I've only got a moment. What's this about?").waitFor();
   await page.getByRole('button', { name: 'Enable microphone' }).click();
   // Hands-free is on by default; this test drives the manual tap-to-send path.
+  await page.getByLabel(/^Live captions/).check();
+  assert.equal(await page.getByLabel(/^Interrupt by speaking/).isChecked(),false);
   await page.getByLabel(/^Hands-free/).uncheck();
   await page.getByRole('button', { name: 'Tap to speak' }).click();
   await page.getByText('Recording… tap again to send.').waitFor();
+  await page.getByText('Temporary caption').waitFor();
   await page.waitForTimeout(1500);
   await page.getByRole('button', { name: 'Stop and send' }).click();
   await page.getByText('[mock transcription of recorded audio]').waitFor({ timeout: 15000 });
+  assert.equal(await page.getByText('Temporary caption').count(),0);
   // Replies stream (D43): the rep's words show first, the resident's reply follows (or the practice ends).
   await page.waitForFunction(() => !location.pathname.startsWith('/practice/') || document.querySelectorAll('.bubble.resident').length >= 2, null, { timeout: 30_000 });
   if (page.url().includes('/practice/')) {

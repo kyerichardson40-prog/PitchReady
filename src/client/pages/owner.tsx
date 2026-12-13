@@ -67,6 +67,28 @@ function useAction() {
 }
 
 /* ------------------------------------------------------------------ page */
+function OwnerAlerts() {
+  const [minute, setMinute] = useState(0);
+  useEffect(() => {
+    const update = () => { if (!document.hidden) setMinute(n => n+1); };
+    const id = setInterval(update,60_000);
+    document.addEventListener('visibilitychange',update);
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange',update); };
+  }, []);
+  const q = useAsync(() => ownerApi.view<{failed:number;slow:number;unavailable:number;truncated:number}>('alerts'),[minute]);
+  if (q.error) return <p className="small muted">AI alerts unavailable. Checking again in one minute.</p>;
+  const a = q.data;
+  if (!a) return null;
+  const warnings = [
+    a.failed && a.failed + ' failed, uncertain or stalled calls',
+    a.truncated && a.truncated + ' truncated responses',
+    a.unavailable && a.unavailable + ' sessions without feedback',
+    a.slow >= 3 && a.slow + ' slow calls',
+  ].filter(Boolean);
+  if (!warnings.length) return null;
+  return <div className="alert warn" role="status"><strong>AI · past hour</strong> {warnings.join(' · ')} <Link to="/owner?tab=quality">Review AI quality</Link></div>;
+}
+
 export function OwnerPage() {
   const { repo, ctx } = useApp();
   const { search } = useLocation();
@@ -86,6 +108,7 @@ export function OwnerPage() {
       <nav className="owner-tabs" aria-label="Owner suite">
         {TABS.map(([k, l]) => <Link key={k} to={`/owner?tab=${k}`} current={tab === k}>{l}</Link>)}
       </nav>
+      <OwnerAlerts />
       {tab === 'overview' && <OverviewTab go={go} />}
       {tab === 'quality' && <QualityTab />}
       {tab === 'visits' && <VisitsTab />}

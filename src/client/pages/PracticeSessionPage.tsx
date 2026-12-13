@@ -1,4 +1,5 @@
 'use client';
+import { localEngine, showCaptions } from '../voice/live.ts';
 import { DeviceTest } from '../components/DeviceTest.tsx';
 import { useCustomer } from '../customer.ts';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -30,6 +31,25 @@ export function PracticeSessionPage({ scenarioId }: { scenarioId: string }) {
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState('');
   const [mic, setMic] = useState<MicState>('not_requested');
+  const [interrupt, setInterrupt] = useState(false);
+  const [captions, setCaptions] = useState(false);
+  const [caption, setCaption] = useState('');
+  const [engine, setEngine] = useState<Awaited<ReturnType<typeof localEngine>>>(null);
+  useEffect(() => {
+    if (mic !== 'ready' || engine) return;
+    let live = true;
+    void localEngine(window as unknown as Parameters<typeof localEngine>[0]).then(value => {
+      if (live) setEngine(() => value);
+    });
+    return () => { live = false; };
+  }, [mic,engine]);
+  useEffect(() => {
+    if (!engine || !captions || mic !== 'recording') { setCaption(''); return; }
+    return showCaptions(engine, setCaption, () => {
+      setCaptions(false);
+      setNotice('Live captions stopped. Your recording can still be transcribed.');
+    });
+  }, [engine,captions,mic]);
   const [deviceVoice, setDeviceVoice] = useState(false);
   const [tapToPlay, setTapToPlay] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
@@ -268,6 +288,29 @@ export function PracticeSessionPage({ scenarioId }: { scenarioId: string }) {
     else setMic(recorder.current?.hasStream ? 'ready' : 'not_requested');
   };
 
+  const interruptNow = useRef(() => {});
+  interruptNow.current = () => {
+    if (ending.current || busy || !handsFreeRef.current || mic !== 'resident_speaking' ||
+        document.hidden || audioEl.current?.paused !== false || session?.status !== 'active') return;
+    skipCustomer();
+    beginRecording();
+  };
+  useEffect(() => {
+    if (!interrupt || !handsFree || busy || tapToPlay || mic !== 'resident_speaking' || session?.status !== 'active') return;
+    const generation = playback.current;
+    let stop: (() => void) | undefined;
+    const watch = () => {
+      stop?.();
+      if (document.hidden || generation !== playback.current) return;
+      stop = recorder.current?.watchPlayback(() => {
+        if (generation === playback.current) interruptNow.current();
+      });
+    };
+    watch();
+    document.addEventListener('visibilitychange', watch);
+    return () => { stop?.(); document.removeEventListener('visibilitychange',watch); };
+  }, [interrupt,handsFree,busy,tapToPlay,mic,session?.status]);
+
   const toggleRecord = async () => {
     if (!session || !recorder.current) return;
     if (mic === 'ready') {
@@ -397,8 +440,13 @@ export function PracticeSessionPage({ scenarioId }: { scenarioId: string }) {
             {mic === 'resident_speaking' && <button type="button" className="btn" onClick={skipCustomer}>Skip to my reply</button>}
             <p className="hint" role="status" aria-live="polite">{mic === 'recording' && handsFree ? HANDS_FREE_RECORDING_TEXT : MIC_STATE_TEXT[mic]}</p>
             {mic !== 'permission_denied' && mic !== 'unsupported' && (
-              <><label className="check small"><input type="checkbox" checked={handsFree} onChange={(e) => setHandsFree(e.target.checked)} /><span>Hands-free: listen after the {customer.label} speaks, and send when I stop talking</span></label>
-              {handsFree && <label className="check small"><input type="checkbox" checked={fastReplies} disabled={mic === 'recording'} onChange={e => setFastReplies(e.target.checked)} /><span>Quicker replies · send after about a second of silence</span></label>}</>
+              <>
+              <label className="check small"><input type="checkbox" checked={handsFree} onChange={(e) => setHandsFree(e.target.checked)} /><span>Hands-free: listen after the {customer.label} speaks, and send when I stop talking</span></label>
+              {handsFree && <label className="check small"><input type="checkbox" checked={fastReplies} disabled={mic === 'recording'} onChange={e => setFastReplies(e.target.checked)} /><span>Quicker replies · send after about a second of silence</span></label>}
+              {handsFree && <label className="check small"><input type="checkbox" checked={interrupt} onChange={e => setInterrupt(e.target.checked)} /><span>Interrupt by speaking · use headphones. Recording starts when your voice is detected.</span></label>}
+              {engine && <label className="check small"><input type="checkbox" checked={captions} onChange={e => setCaptions(e.target.checked)} /><span>Live captions on this device · only the final transcript is scored</span></label>}
+              {captions && mic === 'recording' && caption && <p className="hint" dir="auto">{caption}</p>}
+              </>
             )}
           </div>
         )}

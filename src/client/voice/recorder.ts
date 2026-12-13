@@ -1,3 +1,4 @@
+import { InterruptionGate } from './live.ts';
 import { LIMITS } from '../../../lib/domain/limits.ts';
 
 export type MicState =
@@ -84,6 +85,34 @@ export class SilenceDetector {
 }
 
 export class TurnRecorder {
+  /** Local level detection only. No recording or upload while monitoring playback. */
+  watchPlayback(interrupt: () => void) {
+    if (!this.stream || !this.hasStream) return;
+    let source: MediaStreamAudioSourceNode | undefined;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const dispose = () => { clearInterval(timer); source?.disconnect(); };
+    try {
+      this.audioCtx ??= new AudioContext();
+      void this.audioCtx.resume().catch(dispose);
+      source = this.audioCtx.createMediaStreamSource(this.stream);
+      const analyser = this.audioCtx.createAnalyser();
+      analyser.fftSize = 1024;
+      source.connect(analyser);
+      const samples = new Float32Array(analyser.fftSize);
+      const gate = new InterruptionGate();
+      const start = performance.now();
+      timer = setInterval(() => {
+        analyser.getFloatTimeDomainData(samples);
+        const power = samples.reduce((sum,x) => sum+x*x,0);
+        if (gate.feed(Math.sqrt(power / samples.length),performance.now()-start)) {
+          dispose();
+          interrupt();
+        }
+      }, 32);
+      return dispose;
+    } catch { dispose(); }
+  }
+
   private stream: MediaStream | null = null;
   private rec: MediaRecorder | null = null;
   private chunks: Blob[] = [];

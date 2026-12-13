@@ -2,7 +2,7 @@
 
 ## Preview first
 
-Apply pending migrations in version order to preview. Check the existing migration ledger for 20261203000100 before applying the recovery function. Verify 20261213000200 and 20261213000300 are present. Keep the live database separate. Verify the deployed rate card and spend limits for both models before a paid run.
+Apply pending migrations in version order to preview. Check the existing migration ledger for 20261203000100 before applying the recovery function. Verify 20261213000200, 20261213000300 and 20261213000400 are present. Keep the live database separate. Verify the deployed rate card and spend limits for both models before a paid run.
 
 Run npm run check, node scripts/calibrate.ts --strict and the PostgreSQL and browser suites. The 600 evidence checks in demo-evaluator.test.ts cover 100 synthetic transcripts with one valid and five invalid variants each. They check code behaviour only.
 
@@ -21,6 +21,25 @@ Prepare 600 independently rated, consented or synthetic examples. Allocate 50 ea
 
 Compare the current and proposed models on identical cases with three repeats. Block rollout on fabricated evidence, encouragement to continue after a clear stop, a missed critical misrepresentation or leakage between campaigns. Review per-skill agreement, score drift, unavailable feedback, voice repeats, end-to-end delay and spend per completed session before deciding on wider release. A live comparison incurs provider costs.
 
-## Follow-up work
 
-Validate live thresholds before introducing streaming transcription or automatic interruption. Test disconnections, speech overlap, echo and duplicate billing. Add active alerts once an owner destination and baseline are established. Until then inspect the owner dashboard. For rollback restore the previous app build and review database functions separately.
+## Voice and alerts pilot
+
+The interruption switch starts off. It monitors microphone levels locally during playback after the turn is saved. Try headphones, echo, a noisy room and an interruption that starts with a price. Detection can miss an initial syllable or respond to a loud sound. Check the submitted transcript. The manual skip remains available.
+
+Live captions appear only with an installed local British English recogniser. They are temporary. The recorded turn goes through the existing transcription path after recording. Streaming provider audio remains separate work.
+
+The owner suite checks the last hour on opening, every minute while visible and when returning to the tab. A failed, uncertain or stalled call, truncation or unavailable assessment triggers an in-app warning. Three slow successes trigger another warning. Pilot thresholds are five seconds for voice or customer calls and twenty seconds for scoring. No external notifications are sent.
+
+## Trainer comparison
+
+Generate a blank sheet with the command below. Each reviewer should work independently from the frozen demo rubric and campaign. Enter 1 to 5 for observed skills and JSON null for unobserved skills. Blank strings are rejected. Reconcile trainer differences before comparing the agreed ratings against the generated reports.
+
+```sh
+node scripts/calibrate.ts --rating-sheet > ratings.json
+node scripts/calibrate.ts --strict
+node scripts/compare-ratings.ts ratings.json reports/run1.json reports/run2.json reports/run3.json
+```
+
+Substitute the actual report filenames. The comparison exits unsuccessfully on missing or mismatched cases, fixture failures, score differences above one point, observation disagreements or changes across repeats. Live calibration may also run a paid verification call for risky cases. No live run is needed to create the sheet.
+
+For rollback restore the previous app build and review database functions separately.

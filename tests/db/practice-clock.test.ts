@@ -173,3 +173,13 @@ test('quality aggregates are restricted to the service role', async () => {
   assert.ok(Array.isArray(q.stats));
   assert.equal(await one("select has_function_privilege('authenticated','app_api.owner_ai_quality(jsonb)','EXECUTE')"), 'f');
 });
+
+test('owner alert window excludes yesterday and user access', async () => {
+  const before = await svc().rpc<{failed:number}>('owner_ai_alerts',{});
+  await one(`insert into public.provider_attempts(agency_id,operation_id,operation,provider,state,estimated_cost_minor,currency,created_at)
+    values ('${f.A.agency}','alert-old','resident','mock','failed',1,'GBP',now()-interval '1 day'),
+    ('${f.A.agency}','alert-new','resident','mock','uncertain',1,'GBP',now())`);
+  const after = await svc().rpc<{failed:number}>('owner_ai_alerts',{});
+  assert.equal(after.failed,before.failed+1);
+  assert.equal(await one("select has_function_privilege('authenticated','app_api.owner_ai_alerts(jsonb)','EXECUTE')"),'f');
+});
