@@ -16,7 +16,7 @@ interface EngineClass {
 }
 export async function localEngine(host: {SpeechRecognition?: EngineClass; webkitSpeechRecognition?: EngineClass}) {
   try {
-    const Engine = host.SpeechRecognition ?? host.webkitSpeechRecognition;
+    const Engine = host.SpeechRecognition;
     if (!Engine?.available || !('processLocally' in Engine.prototype)) return null;
     return await Engine.available({langs:['en-GB'], processLocally:true}) === 'available' ? Engine : null;
   } catch { return null; }

@@ -113,6 +113,28 @@ test('microphone permission denied → typed fallback still works', async () => 
   } finally { await plain.close(); }
 });
 
+test('live speech sends PCM in order and saves only the final result on a phone layout', async () => {
+  const {page,ctx,errors}=await as(f.A.rep1);
+  try {
+    await ctx.grantPermissions(['microphone'],{origin:srv.url});
+    await page.goto(srv.url+'/practice');
+    await page.locator('.door-list').getByRole('link',{name:/Interested but busy/}).click();
+    await page.getByRole('button',{name:'Start practice'}).click();
+    await page.getByRole('button',{name:'Enable microphone'}).click();
+    await page.getByLabel(/^Hands-free/).uncheck();
+    await page.getByLabel(/^Live transcription/).click();
+    await page.locator('label').filter({hasText:'Live transcription'}).locator('input:checked:enabled').waitFor({timeout:5000});
+    await page.getByRole('button',{name:'Tap to speak'}).click();
+    await page.getByText('[mock draft]').waitFor({timeout:12000});
+    await page.getByRole('button',{name:'Stop and send'}).click();
+    await page.getByText('[mock final speech]').waitFor({timeout:15000});
+    assert.equal(await page.getByText('[mock draft]').count(),0);
+    assert.deepEqual(errors,[]);
+    await page.getByRole('button',{name:/End practice/}).first().click();
+    await page.waitForURL(/\/sessions\//);
+  } finally {await ctx.close();}
+});
+
 test('manager: overview, team invite link, flagged session review', async () => {
   const { page, ctx, errors } = await as(f.A.manager);
   await page.goto(srv.url + '/manager');

@@ -21,7 +21,7 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
  * A turn with live updates: the server sends one JSON line per event (rep words saved, reply text
  * so far, each sentence's audio) and finishes with `done` (the usual result) or `error`.
  */
-async function callStream(path: string, init: RequestInit, events: TurnEvents): Promise<TurnResult> {
+export async function callStream(path: string, init: RequestInit, events: TurnEvents): Promise<TurnResult> {
   const headers = new Headers(init.headers);
   if (init.body && !(init.body instanceof FormData)) headers.set('content-type', 'application/json');
   headers.set('accept', 'application/x-ndjson');

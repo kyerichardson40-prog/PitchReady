@@ -106,6 +106,7 @@ export async function startSession(user: AuthUser, input: { scenarioKey: string;
 
 export async function submitTurn(user: AuthUser, sessionId: string, input:
   | { kind: 'typed'; text: string; expectedSequence: number; idempotencyKey: string }
+  | { kind: 'live'; speech: {text:string; usage:import('../providers/types.ts').ProviderUsage}; expectedSequence:number; idempotencyKey:string }
   | { kind: 'audio'; audio: Uint8Array; mimeType: string; expectedSequence: number; idempotencyKey: string; durationMs?: number },
   events?: TurnEvents,
   schedule?: ScheduleEvaluation,
@@ -117,17 +118,17 @@ export async function submitTurn(user: AuthUser, sessionId: string, input:
   let text: string;
   let source: 'typed' | 'transcribed' = 'typed';
 
-  if (input.kind === 'audio') {
+  if (input.kind !== 'typed') {
     if (!p.stt || !(await siteSettings()).voiceEnabled) throw new ApiError(503, 'voice_unavailable', 'Voice is switched off at the moment; please type your reply.');
-    const mime = normaliseAudioMime(input.mimeType);
+    const mime = input.kind === 'live' ? 'audio/wav' : normaliseAudioMime(input.mimeType);
     if (!mime) throw new ApiError(415, 'unsupported_audio', 'This recording format is not supported. Please type your reply.');
-    if (input.audio.byteLength > LIMITS.audioMaxBytes) throw new ApiError(413, 'audio_too_large', 'That recording is too large. Record a shorter turn (under 30 seconds) or type it.');
-    if (input.audio.byteLength < 100) throw new ApiError(422, 'audio_too_short', 'That recording was too short. Try again or type your reply.');
+    if (input.kind === 'audio' && input.audio.byteLength > LIMITS.audioMaxBytes) throw new ApiError(413, 'audio_too_large', 'That recording is too large. Record a shorter turn (under 30 seconds) or type it.');
+    if (input.kind === 'audio' && input.audio.byteLength < 100) throw new ApiError(422, 'audio_too_short', 'That recording was too short. Try again or type your reply.');
     const begun = await db.rpc<{ ok: boolean; duplicate: boolean; code?: string; session?: PracticeSession }>('begin_turn', { session_id: sessionId, expected_sequence: input.expectedSequence, request_id: input.idempotencyKey });
     if (!begun.ok) return { session: begun.session!, residentAudio: null, notices: ['Time was up before that turn arrived.'] };
     if (begun.duplicate) return continueResident(p, user, begun.session!, input.idempotencyKey, notices, events, schedule);
     try {
-      const out = await metered(p, { sessionId, operationId: `stt:${sessionId}:${input.idempotencyKey}`, operation: 'stt', model: p.stt.model, sizeHint: Math.ceil((input.durationMs ?? LIMITS.recordingMaxSeconds * 1000) / 1000) },
+      const out = input.kind === 'live' ? input.speech : await metered(p, { sessionId, operationId: `stt:${sessionId}:${input.idempotencyKey}`, operation: 'stt', model: p.stt.model, sizeHint: Math.ceil((input.durationMs ?? LIMITS.recordingMaxSeconds * 1000) / 1000) },
         () => p.stt!.transcribe({ audio: input.audio, mimeType: mime, operationId: input.idempotencyKey }));
       if (out.usage.reviewRequired) throw new ApiError(422, 'uncertain_speech', 'We couldn’t hear that reliably. Nothing was added. Please repeat or type your reply.');
       text = out.text.slice(0, LIMITS.typedTurnMaxChars);

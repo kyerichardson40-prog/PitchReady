@@ -34,6 +34,7 @@
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "stripe": "23.1.0",
+    "ws": "^8.23.2",
     "zod": "3.25.76"
   },
   "devDependencies": {
@@ -41,6 +42,7 @@
     "@types/node": "26.6.3",
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.7",
+    "@types/ws": "^8.18.2",
     "esbuild": "0.28.2",
     "playwright": "1.63.0",
     "typescript": "6.0.3"

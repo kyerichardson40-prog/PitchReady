@@ -113,6 +113,16 @@ export class TurnRecorder {
     } catch { dispose(); }
   }
 
+  private pcmReady=false;
+  async prepareLive() {
+    this.audioCtx ??= new AudioContext();
+    await this.audioCtx.resume();
+    if (!this.pcmReady) await this.audioCtx.audioWorklet.addModule('/pr-pcm.js');
+    this.pcmReady=true;
+  }
+  get liveInput() {
+    return this.pcmReady && this.stream && this.audioCtx?.state==='running' ? {context:this.audioCtx, stream:this.stream} : null;
+  }
   private stream: MediaStream | null = null;
   private rec: MediaRecorder | null = null;
   private chunks: Blob[] = [];
@@ -213,6 +223,7 @@ export class TurnRecorder {
     this.stopMeter();
     void this.audioCtx?.close().catch(() => {});
     this.audioCtx = null;
+    this.pcmReady=false;
     try { if (this.rec && this.rec.state !== 'inactive') { this.discard = true; this.rec.stop(); } } catch { /* ignore */ }
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;

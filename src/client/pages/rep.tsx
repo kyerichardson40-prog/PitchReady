@@ -187,7 +187,7 @@ export function SessionPage({ id }: { id: string }) {
           <h2>Retry the weakest part</h2>
           <p>{retry.objective}</p>
           <button className="btn primary big" onClick={() => navigate(`/practice/${retry.scenario_key}?drill=${retry.drill_key ?? ''}&parent=${session.id}`)}>
-            Start 60-second drill{retry.drill_key ? `: ${getDrill(retry.drill_key)?.title}` : ''}
+            {!retry.drill_key && ctx?.qualityDatabase===false ? 'Repeat full practice' : 'Start 60-second drill'}{retry.drill_key ? `: ${getDrill(retry.drill_key)?.title}` : ''}
           </button>
         </div>
       )}

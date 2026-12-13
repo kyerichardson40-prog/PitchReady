@@ -11,7 +11,7 @@ Try a complete practice, an interrupted practice after two rep turns, a retry wi
 ## Decisions to validate in a pilot
 
 - Customer output allows 700 tokens, evaluation 6000 and verification 900. A confirmed evaluation truncation permits one compact retry. A verifier uses a fresh request to the same model so errors may be correlated. Disagreement or verifier failure withholds the result. Watch availability, cost and latency together.
-- Speech confidence below 0.72 overall or 0.86 for selected material words asks for a repeat. Missing confidence does not count as a low score. Measure both missed errors and unnecessary repeats across accents, background noise and devices. The quicker pause is 950 ms and the default remains 1850 ms. Capture still uploads at the end of a turn.
+- Speech confidence below 0.72 overall or 0.86 for selected material words asks for a repeat. Missing confidence does not count as a low score. Measure both missed errors and unnecessary repeats across accents, background noise and devices. The quicker pause is 950 ms and the default remains 1850 ms. Standard mode uploads at the end of a turn.
 - Owner AI quality shows a rolling 30 days. The 95th percentile is per successful provider call. It excludes device recording, playback and network time outside the server. Missing costs are identified separately. Version and speech flags are prospective.
 - Customer behaviour is inferred from the conversation and a stable session seed. It does not feed a numeric customer rating into the rubric. Coaching uses at most five comparable recent scored sessions with at least two observations in a skill.
 
@@ -26,7 +26,7 @@ Compare the current and proposed models on identical cases with three repeats. B
 
 The interruption switch starts off. It monitors microphone levels locally during playback after the turn is saved. Try headphones, echo, a noisy room and an interruption that starts with a price. Detection can miss an initial syllable or respond to a loud sound. Check the submitted transcript. The manual skip remains available.
 
-Live captions appear only with an installed local British English recogniser. They are temporary. The recorded turn goes through the existing transcription path after recording. Streaming provider audio remains separate work.
+Local captions require a compatible British English recogniser. Optional live transcription sends half-second mono PCM packets through the authenticated server to one Deepgram WebSocket per turn. Use one server worker or sticky routing throughout each recording. If the stream fails, the user must explicitly retry. Confirm the configured model supports English streaming and the rate card covers streaming charges before a paid pilot.
 
 The owner suite checks the last hour on opening, every minute while visible and when returning to the tab. A failed, uncertain or stalled call, truncation or unavailable assessment triggers an in-app warning. Three slow successes trigger another warning. Pilot thresholds are five seconds for voice or customer calls and twenty seconds for scoring. No external notifications are sent.
 
