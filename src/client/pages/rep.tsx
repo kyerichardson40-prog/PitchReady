@@ -175,7 +175,7 @@ export function SessionPage({ id }: { id: string }) {
           <button className="btn primary" onClick={runEval} disabled={busy}>Try feedback again</button>
         </div>
       )}
-      {session.evaluationStatus === 'completed' && <FeedbackView session={session} audience="rep" mustSay={ctx?.campaign?.mustSay} />}
+      {session.evaluationStatus === 'completed' && <FeedbackView session={session} audience="rep" mustSay={q.data?.mustSay ?? (ctx?.campaign?.version === session.campaignVersion ? ctx.campaign.mustSay : undefined)} />}
       {retry && (
         <div className="card" style={{ borderColor: 'var(--teal)' }}>
           <h2>Retry the weakest part</h2>

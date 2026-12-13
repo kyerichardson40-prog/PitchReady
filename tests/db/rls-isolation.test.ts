@@ -77,6 +77,9 @@ describe('rep restrictions', () => {
     assert.equal(n.trim().split('\n').at(-1), '0');
     const ok: any = await u(f.A.rep2).rpc('get_session', { session_id: rep2Session.id });
     assert.equal(ok.session.id, rep2Session.id);
+    assert.ok(ok.mustSay[0].text);
+    const managerView: any = await u(f.A.manager).rpc('get_session', { session_id: rep2Session.id });
+    assert.deepEqual(managerView.mustSay, ok.mustSay);
   });
 
   test('rep cannot write tables directly, grant roles, edit allowance, write evaluations or ledger', async () => {
@@ -269,12 +272,14 @@ describe('evaluation integrity, revisions and versions', () => {
     const s = await startAndTalk(f.A.rep2, 'busy');
     const admin: any = await u(f.A.manager).rpc('campaign_admin');
     const pack = { ...admin.published.at(-1).pack, name: 'Edited fictional pack' };
+    pack.must_say = pack.must_say.map((m: any) => ({ ...m, text: 'New version wording' }));
     const rubric = admin.published.at(-1).rubric.dimensions.map((d: any, i: number) => (i === 0 ? { ...d, label: 'Opening' } : d));
     await u(f.A.manager).rpc('save_campaign_draft', { pack, rubric });
     const pub: any = await u(f.A.manager).rpc('publish_campaign', {});
     assert.equal(pub.version, 2);
     const old: any = await u(f.A.rep2).rpc('get_session', { session_id: s.id });
     assert.equal(old.session.campaignVersion, 1);
+    assert.deepEqual(old.mustSay, admin.published.at(-1).pack.must_say);
     assert.equal(old.session.rubricVersion, 'demo-1');
     const ctx: any = await u(f.A.rep1).rpc('my_context');
     assert.equal(ctx.campaign.version, 2);

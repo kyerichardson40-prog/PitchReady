@@ -1,3 +1,4 @@
+import { stripSpeechNoise } from '../demo/patterns.ts';
 import { evaluationResultSchema } from './schemas.ts';
 import type { ApprovedFact, EvaluationResult } from './types.ts';
 import { DIMENSION_KEYS } from './types.ts';
@@ -40,7 +41,7 @@ export function validateEvaluation(raw: unknown, ctx: ValidationContext): Valida
   const result = parsed.data as EvaluationResult;
   const errors: string[] = [];
   const turns = new Map(ctx.transcript.map((t) => [t.id, t]));
-  const repIds = new Set(ctx.transcript.filter((t) => t.speaker === 'rep' && t.text.trim()).map((t) => t.id));
+  const repIds = new Set(ctx.transcript.filter((t) => t.speaker === 'rep' && /[\p{L}\p{N}]/u.test(stripSpeechNoise(t.text))).map((t) => t.id));
   const factIds = new Set(ctx.approvedFacts.map((f) => f.id));
 
   if (result.rubric_version !== ctx.rubricVersion) errors.push(`rubric_version must be ${ctx.rubricVersion}`);

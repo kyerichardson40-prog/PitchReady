@@ -1,4 +1,5 @@
 'use client';
+import { DeviceTest } from '../components/DeviceTest.tsx';
 import { useCustomer } from '../customer.ts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getDrill, getScenario } from '../../../lib/content/scenarios.ts';
@@ -41,6 +42,7 @@ export function PracticeSessionPage({ scenarioId }: { scenarioId: string }) {
   const clips = useRef<string[]>([]);
   const clipPlaying = useRef(false);
   const replyDone = useRef(true);
+  const playback = useRef(0);
   const afterSpeechWaiters = useRef<(() => void)[]>([]);
 
   const recorder = useRef<TurnRecorder | null>(null);
@@ -60,6 +62,7 @@ export function PracticeSessionPage({ scenarioId }: { scenarioId: string }) {
 
   // Release every media resource on unmount.
   useEffect(() => () => {
+    playback.current++;
     for (const u of clips.current) URL.revokeObjectURL(u);
     clips.current = [];
     recorder.current?.release();
@@ -110,9 +113,11 @@ export function PracticeSessionPage({ scenarioId }: { scenarioId: string }) {
     if (audioUrl.current) URL.revokeObjectURL(audioUrl.current);
     audioUrl.current = url;
     el.src = url;
-    el.onended = () => playNextClip();
+    const generation = playback.current;
+    el.onended = () => { if (generation === playback.current) playNextClip(); };
     setMic((m) => (m === 'permission_denied' || m === 'unsupported' ? m : 'resident_speaking'));
     el.play().then(() => setTapToPlay(null)).catch(() => {
+      if (generation !== playback.current) return;
       // Autoplay blocked: the button below plays this clip, and the rest follow on.
       clipPlaying.current = false;
       clips.current.unshift(url);
@@ -129,11 +134,12 @@ export function PracticeSessionPage({ scenarioId }: { scenarioId: string }) {
 
   /** Live updates for one turn: the rep's words, the reply as it's written, and its voice. */
   const turnEvents = useCallback((): TurnEvents => {
+    const generation = ++playback.current;
     replyDone.current = false;
     return {
       rep: (s) => { setSession(s); setMic((m) => (m === 'transcribing' || m === 'uploading' || m === 'ready' || m === 'not_requested' ? 'resident_thinking' : m)); },
       partial: (t) => setPartial(t),
-      audio: (_i, a) => queueClip(a),
+      audio: (_i, a) => { if (generation === playback.current) queueClip(a); },
     };
   }, [queueClip]);
 
@@ -150,14 +156,16 @@ export function PracticeSessionPage({ scenarioId }: { scenarioId: string }) {
       const el = audioEl.current ?? new Audio();
       audioEl.current = el;
       el.src = audioUrl.current;
+      const generation = playback.current;
       el.onended = () => {
+        if (generation !== playback.current) return;
         setMic((m) => (m === 'resident_speaking' ? (recorder.current?.hasStream ? 'ready' : 'not_requested') : m));
         // Short gap so the tail of the customer's voice isn't picked up.
         if (handsFreeRef.current && recorder.current?.hasStream) setTimeout(() => startListening.current(), 250);
       };
       setMic((m) => (m === 'permission_denied' || m === 'unsupported' ? m : 'resident_speaking'));
       try { await el.play(); setTapToPlay(null); }
-      catch { setTapToPlay(newResident.text); setMic(recorder.current?.hasStream ? 'ready' : 'not_requested'); }
+      catch { if (generation !== playback.current) return; setTapToPlay(newResident.text); setMic(recorder.current?.hasStream ? 'ready' : 'not_requested'); }
     } else if (deviceVoice && typeof speechSynthesis !== 'undefined') {
       speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(newResident.text);
@@ -203,7 +211,7 @@ export function PracticeSessionPage({ scenarioId }: { scenarioId: string }) {
     setBusy(true); setError(null);
     try {
       const r = await repo.startSession({ scenarioKey: (drill?.baseScenario ?? scenarioId) as ScenarioKey, drillKey, parentSessionId: parentId, idempotencyKey: startKey.current });
-      await refresh();
+      // The active session already contains the clock and first turn. Refresh usage on finish.
       await handleResult(r, 0);
     } catch (e) { await handleError(e); }
     finally { setBusy(false); }
@@ -242,9 +250,12 @@ export function PracticeSessionPage({ scenarioId }: { scenarioId: string }) {
     try { recorder.current.start(); setMic('recording'); } catch { setMic('failed'); }
   };
   // Called after the customer finishes speaking (hands-free); only starts if the mic is idle.
-  startListening.current = () => { if (session?.status === 'active' && mic !== 'recording' && !busy && document.visibilityState === 'visible') beginRecording(); };
+  startListening.current = () => { if (handsFreeRef.current && recorder.current?.hasStream && !ending.current && session?.status === 'active' && mic === 'ready' && !busy && document.visibilityState === 'visible') beginRecording(); };
 
   const skipCustomer = () => {
+    // Ignore late clips and rejected play promises for this reply only.
+    playback.current++;
+    setTapToPlay(null);
     audioEl.current?.pause();
     if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
     for (const u of clips.current) URL.revokeObjectURL(u);
@@ -325,8 +336,8 @@ export function PracticeSessionPage({ scenarioId }: { scenarioId: string }) {
           <h2>Time and turns</h2>
           <p>Up to {limits.maxSeconds / 60 >= 1 ? `${limits.maxSeconds / 60} minutes` : `${limits.maxSeconds} seconds`} and up to {limits.maxRepTurns} replies. The clock starts when the {customer.label}’s first line is ready, pauses while the {customer.label} is thinking of a reply, and can’t be reset by reloading.</p>
           <h3>Device check</h3>
-          {sttEnabled ? (
-            <p className="small">{recordingSupported() ? 'This browser can record audio. You will be asked for microphone permission when you tap “Enable microphone”.' : MIC_STATE_TEXT.unsupported}</p>
+          {busy ? null : sttEnabled ? (
+            recordingSupported() ? <DeviceTest /> : <p className="small">{MIC_STATE_TEXT.unsupported}</p>
           ) : (
             <p className="small">{repo.mode === 'demo' ? 'Voice transcription is not used in demo mode — you’ll type your replies. Nothing you type is sent anywhere.' : 'Voice is not configured for this pilot yet — you’ll type your replies.'}</p>
           )}

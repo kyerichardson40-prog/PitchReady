@@ -64,6 +64,7 @@ export function FeedbackView({ session, audience, mustSay = [] }: { session: Pra
         {(r.required_statements?.length ?? 0) > 0 && (
           <div className="card soft must-say" style={{ marginBottom: 0 }}>
             <h3>Must-say checklist</h3>
+            <p className="small muted">Campaign version {session.campaignVersion}{!mustSay.length && ' · Original wording unavailable. Showing rule IDs.'}</p>
             <ul className="checklist">
               {r.required_statements!.map((q) => (
                 <li key={q.id} className={q.said ? 'said' : 'missed'}>

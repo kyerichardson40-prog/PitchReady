@@ -1,4 +1,5 @@
 'use client';
+import { QuickPractice } from '../components/QuickPractice.tsx';
 /**
  * Landing page. One orchestrated moment: a short practice conversation plays out next to an
  * illustration of its setting (phone call, meeting, shop, doorstep), ending in the evidence-quoting
@@ -171,6 +172,7 @@ export function HomePage() {
           <h1 id="lp-title" className="lp-title">Practise the pitch before the real one.</h1>
           <p className="lp-lede">PitchReady plays your customer: on the doorstep, on the phone, on the shop floor or across a meeting table. Your team practises in a few minutes and gets feedback that quotes their exact words.</p>
           {primaryCtas}
+          {!user && <QuickPractice />}
           {demo && !user && <p className="lp-fine">A demo with fictional people and a fictional campaign. Everything stays in this browser.</p>}
         </div>
         <PracticeScene />

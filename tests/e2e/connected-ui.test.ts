@@ -46,7 +46,13 @@ test('rep: spoken turn via fake microphone → mock transcription → resident r
   await page.goto(srv.url + '/practice');
   await page.getByText('Neighbourhood Meal Project — fictional demo').waitFor();
   await page.locator('.door-list').getByRole('link', { name: /Interested but busy/ }).click();
-  await page.getByText('This browser can record audio').waitFor();
+  await page.getByRole('button', { name: 'Test microphone and audio' }).click();
+  const sample = page.locator('audio[aria-label="Microphone sample"]');
+  await sample.waitFor({ timeout: 10000 });
+  assert.match(await sample.getAttribute('src') ?? '', /^blob:/);
+  await sample.evaluate(el => (el as HTMLAudioElement).play());
+  await page.getByRole('button', { name: 'Clear sample' }).click();
+  assert.equal(await sample.count(), 0);
   await page.getByRole('button', { name: 'Start practice' }).click();
   await page.getByText("I've only got a moment. What's this about?").waitFor();
   await page.getByRole('button', { name: 'Enable microphone' }).click();

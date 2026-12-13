@@ -44,7 +44,8 @@ async function speak(p: Providers, sessionId: string, text: string, opId: string
     const out = await metered(p, { sessionId, operationId: opId, operation: 'tts', model: p.tts.model, sizeHint: text.length }, () => p.tts!.speak({ text, operationId: opId }));
     return { base64: Buffer.from(out.audio).toString('base64'), mimeType: out.mimeType };
   } catch {
-    notices.push('The customer’s voice is unavailable right now; the reply is shown as text.');
+    const notice = 'The customer’s voice is unavailable right now; the reply is shown as text.';
+    if (!notices.includes(notice)) notices.push(notice);
     return null;
   }
 }
@@ -79,13 +80,9 @@ class SentenceVoice {
     const t = text.trim();
     if (!t || this.cancelled) return;
     const i = this.index++;
-    const pending = this.notices.length;
     const audio = speak(this.p, this.sessionId, t, `tts:${this.sessionId}:${this.requestId}:${i}`, this.notices);
     this.chain = this.chain.then(async () => {
       const a = await audio;
-      // One "voice unavailable" notice is enough, however many sentences failed.
-      const msg = this.notices[pending];
-      if (msg && this.notices.indexOf(msg) < pending) this.notices.splice(pending, 1);
       if (a && !this.cancelled) this.events.audio?.(i, a);
     });
   }

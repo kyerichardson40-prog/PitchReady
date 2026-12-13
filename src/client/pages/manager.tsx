@@ -72,6 +72,13 @@ export function ManagerOverviewPage() {
   const best = scored[0];
   const weakest = scored.length > 1 ? scored.at(-1) : undefined;
   const leftPct = o && o.allowanceSeconds > 0 ? Math.max(0, Math.min(100, (o.remainingSeconds / o.allowanceSeconds) * 100)) : 0;
+  const setup = [
+    { done: !!ctx?.campaign, title: 'Campaign rules', path: '/manager/campaign', hint: 'Check the facts and must-say lines before inviting reps.' },
+    { done: !!ctx?.scenarios.length, title: 'Practice scenarios', path: '/manager/scenarios', hint: 'Choose a customer your team will meet.' },
+    { done: reps.length > 0, title: 'First active rep', path: '/manager/reps', hint: 'Invite a rep and ask them to accept the link.' },
+    { done: reps.some(r => r.completed > 0), title: 'First completed practice', path: '/manager/tasks', hint: 'Assign a short practice and ask the rep to finish it.' },
+  ];
+  const ready = setup.filter(item => item.done).length;
   const periodEnd = ctx?.usage?.periodEnd ?? null;
 
   return (
@@ -83,6 +90,20 @@ export function ManagerOverviewPage() {
             <option value={7}>Last 7 days</option><option value={14}>Last 14 days</option><option value={30}>Last 30 days</option>
           </select></div>
       </div>
+
+      {roster.data && !roster.error && (
+        <details className="card team-setup" open={ready < setup.length}>
+          <summary>Team setup · {ready} of {setup.length} complete</summary>
+          <ol>
+            {setup.map(item => (
+              <li key={item.path}>
+                <Link to={item.path}>{item.title}</Link> · {item.done ? 'Complete' : 'To do'}
+                {(!item.done || item.path === '/manager/campaign') && <div className="small muted">{item.hint}</div>}
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
 
       {ov.loading && !o ? <Loading /> : ov.error ? <ErrorBox message={ov.error} onRetry={ov.reload} /> : o && (
         <>
@@ -425,7 +446,7 @@ export function ManagerSessionPage({ id }: { id: string }) {
       <div className="spread"><h1 style={{ margin: 0 }}>{session.repName} · {sessionTitle(session)}</h1><StatusTag s={session} /></div>
       <p className="small muted">{fmtDate(session.startedAt)} · campaign v{session.campaignVersion} · rubric {session.rubricVersion} · transcript revision {session.transcriptRevision} · {session.usedSeconds ?? 0}s · ended: {session.endReason?.replace(/_/g, ' ') ?? '—'}</p>
       {err && <ErrorBox message={err} />}{msg && <div className="alert info" role="status">{msg}</div>}
-      {session.evaluationStatus === 'completed' ? <FeedbackView session={session} audience="manager" mustSay={ctx?.campaign?.mustSay} /> : (
+      {session.evaluationStatus === 'completed' ? <FeedbackView session={session} audience="manager" mustSay={q.data?.mustSay ?? (ctx?.campaign?.version === session.campaignVersion ? ctx.campaign.mustSay : undefined)} /> : (
         <div className="card"><h2>Feedback {session.evaluationStatus}</h2><Transcript session={session} />
           {session.status !== 'active' && <button className="btn" style={{ marginTop: '0.75rem' }} onClick={async () => { try { await repo.retryEvaluation(session.id); q.reload(); } catch (e: any) { setErr(e.message); } }}>Run feedback again</button>}</div>
       )}

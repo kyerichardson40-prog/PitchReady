@@ -986,3 +986,13 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) {
   .lp-playback { display: none; }
 }
+
+.quick-practice { margin-top: 1rem; color: var(--ink); }
+.quick-practice summary { cursor: pointer; padding: .7rem 0; font-weight: 700; color: var(--teal-dark); }
+.quick-practice[open] { padding: .5rem 1rem 1rem; border-radius: 1rem; background: white; border: 1px solid #d4d9e3; }
+.quick-choice { font: inherit; color: var(--ink); text-align: left; line-height: 1.45; padding: .8rem; border-radius: .75rem; border: 1px solid #a8b5c4; background: white; cursor: pointer; }
+.quick-choice:hover, .quick-choice:focus-visible, .quick-tip { background: #e6f6f2; border-color: var(--teal-dark); }
+.quick-tip { padding: .8rem; border-radius: .75rem; }
+.team-setup summary { cursor: pointer; font-weight: 700; }
+.team-setup li { margin-top: .75rem; overflow-wrap: anywhere; }
+.device-test audio { display: block; width: 100%; max-width: 22rem; margin-block: .75rem; }
